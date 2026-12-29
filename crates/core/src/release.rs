@@ -114,6 +114,8 @@ fn plain(s: &str) -> String {
     out.replace("**", "").replace('`', "").trim().chars().take(400).collect()
 }
 
+const DAY: i64 = 86400;
+
 /// Kept in `update.json`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -122,6 +124,8 @@ pub struct Memory {
     pub ran: String,
     /// The newest one the user was told about.
     pub told: String,
+    /// When that was, in seconds.
+    pub told_at: i64,
     /// One that did not start and was taken back.
     pub failed: String,
 }
@@ -139,13 +143,17 @@ impl Memory {
             _ => was.filter(|w| *w < own).map(|_| News::Updated),
         }
     }
-    /// Whether this version is still news. It is only once.
-    pub fn tell(&mut self, v: Version) -> bool {
-        let new = Version::parse(&self.told).is_none_or(|t| t < v);
-        if new {
-            self.told = v.to_string();
+    /// Whether to say a word about this version now: when it is new, and then once a day for as long as it is not installed. Said only
+    /// once, for a few seconds, it is easily missed.
+    pub fn tell(&mut self, v: Version, now: i64) -> bool {
+        let told = Version::parse(&self.told);
+        // A clock that was set back must not keep it quiet for years.
+        let long_ago = !(0..DAY).contains(&(now - self.told_at));
+        let tell = told.is_none_or(|t| t < v) || told == Some(v) && long_ago;
+        if tell {
+            (self.told, self.told_at) = (v.to_string(), now);
         }
-        new
+        tell
     }
 }
 
@@ -199,7 +207,12 @@ mod tests {
     #[test]
     fn told_once() {
         let mut m = Memory::default();
-        assert!(m.tell(Version(0, 3, 0)) && !m.tell(Version(0, 3, 0)) && !m.tell(Version(0, 2, 9)) && m.tell(Version(0, 3, 1)));
+        let t = 1_800_000_000;
+        assert!(m.tell(Version(0, 3, 0), t) && !m.tell(Version(0, 3, 0), t + 60) && !m.tell(Version(0, 2, 9), t + 60) && m.tell(Version(0, 3, 1), t + 60));
+        // It is still not installed the next day.
+        assert!(!m.tell(Version(0, 3, 1), t + DAY) && m.tell(Version(0, 3, 1), t + 60 + DAY) && !m.tell(Version(0, 3, 1), t + 120 + DAY));
+        assert!(m.tell(Version(0, 3, 1), t - 9 * DAY), "the clock was set back");
+        assert!(!m.tell(Version(0, 3, 0), t + 90 * DAY), "nobody goes back to an older one");
     }
     #[test]
     fn after_an_update() {

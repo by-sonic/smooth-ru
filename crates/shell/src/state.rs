@@ -751,7 +751,10 @@ impl State {
         if let Some(a) = self.app(id) {
             return a.name.clone();
         }
-        self.names.get(id).cloned().unwrap_or_else(|| os::util::file_stem(id))
+        // «Java» says nothing about a game. Its window does.
+        let of_window = || self.wins.iter().find(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.title.clone()).filter(|t| !t.is_empty());
+        let own = smooth_core::procs::runs_others(id).then(of_window).flatten();
+        own.or_else(|| self.names.get(id).cloned()).unwrap_or_else(|| os::util::file_stem(id))
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)
@@ -869,6 +872,22 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_game_in_java_goes_by_its_own_name() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let (java, editor) = (r"C:\Zulu\bin\javaw.exe", r"C:\Apps\editor.exe");
+        st.names = [(java, "Zulu Platform"), (editor, "Editor")].map(|(k, v)| (k.to_string(), v.to_string())).into();
+        assert_eq!(st.app_name(java), "Zulu Platform", "nothing is open");
+        for (hwnd, exe, title) in [(1, java, "Minecraft 1.21.4"), (2, editor, "letter.txt - Editor")] {
+            st.wins.push(os::wins::Win { hwnd, title: title.into(), aumid: String::new(), exe: exe.into(), pid: 1, minimized: false, monitor: 1 });
+            st.owner.insert(hwnd, exe.into());
+        }
+        assert_eq!(st.app_name(java), "Minecraft 1.21.4");
+        assert_eq!(st.app_name(editor), "Editor");
+        // It may have no title yet.
+        st.wins[0].title.clear();
+        assert_eq!(st.app_name(java), "Zulu Platform");
+    }
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

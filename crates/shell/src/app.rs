@@ -73,6 +73,8 @@ pub enum Tick {
     Haul,
     /// Icons of what is being started hop again.
     Hop,
+    /// Has a game in Java got its icon by now?
+    Faces,
     Switcher,
     Apps,
     Files,
@@ -109,7 +111,7 @@ const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
 /// How often to look for a new version, in milliseconds.
-const LOOK: u64 = 6 * 60 * 60_000;
+const LOOK: u64 = 3 * 60 * 60_000;
 
 /// What must be written to disk.
 #[derive(Default)]
@@ -257,6 +259,8 @@ pub struct App {
     /// Where the icons of the desktop belong, and how often to look at them again.
     pub places: Option<smooth_core::desk::Grid>,
     pub settling: u32,
+    /// How long to wait before each further look at the icons of windows, the next one last.
+    faces: Vec<u64>,
     pub on_desk: bool,
     pub screens_were: String,
     quit: bool,
@@ -376,6 +380,7 @@ impl App {
             pins_were: vec![],
             places: None,
             settling: 0,
+            faces: vec![],
             on_desk: false,
             screens_were: String::new(),
             quit: false,
@@ -780,6 +785,14 @@ impl App {
                 self.places_new_screens();
             }
             Tick::Places => self.places_tick(),
+            Tick::Faces => {
+                for t in self.st.tasks.iter().filter(|t| smooth_core::procs::runs_others(&t.id) && !t.windows.is_empty()) {
+                    self.to.loader.load(t.id.clone(), t.windows.first().copied());
+                }
+                if let Some(ms) = self.faces.pop() {
+                    self.later(Tick::Faces, ms);
+                }
+            }
             Tick::Desk => self.desk(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
@@ -1638,11 +1651,17 @@ impl App {
             // Its picture was looked for while there was no window to ask.
             self.to.loader.load(t.id.clone(), t.windows.first().copied());
         }
+        // Games in Java show an empty window first, and give it their icon some time later.
+        let late = smooth_core::tasks::opened(&st.tasks, &tasks).any(|t| smooth_core::procs::runs_others(&t.id));
         if tasks != st.tasks || list != st.wins {
             self.dirty |= topic::APPS;
         }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        if late {
+            self.faces = vec![25_000, 6000];
+            self.later(Tick::Faces, 2000);
+        }
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
         if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
@@ -2357,7 +2376,7 @@ impl App {
         // Told once for each version, and not while somebody wants quiet. A later look tells it then.
         let Some(v) = self.st.update.newer().map(|r| r.version) else { return };
         let looking = asked || matches!(self.panel(), Some(What::Update));
-        if (looking || !self.quiet() && !self.game) && self.memory.tell(v) {
+        if (looking || !self.quiet() && !self.game) && self.memory.tell(v, util::now()) {
             let _ = store::save(&crate::update::memory_file(), &self.memory);
             if looking {
                 return;
