@@ -1528,6 +1528,8 @@ impl App {
                     }
                 } else if let Some(f) = self.st.field {
                     self.submit(f);
+                } else if let (Some(What::Scan), Some(s)) = (self.panel(), &self.st.scan) {
+                    self.act(crate::views::scan::first(s), self.keyboard());
                 } else if let Some(What::Welcome(n)) = self.panel() {
                     let next = if *n < 2 { Act::Open(What::Welcome(n + 1)) } else { Act::Close };
                     self.act(next, self.keyboard());

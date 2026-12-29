@@ -428,6 +428,29 @@ impl App {
                 self.close(true);
                 jobs::words(&self.link, path);
             }
+            Act::Scan(path) => {
+                self.close(true);
+                jobs::scan(&self.link, path);
+            }
+            Act::ScanNext(by) => {
+                if let Some(s) = &mut self.st.scan {
+                    let n = s.all.len().max(1) as isize;
+                    (s.at, s.copied) = ((s.at as isize + by).rem_euclid(n) as usize, false);
+                    self.dirty |= topic::VIEW;
+                }
+            }
+            Act::ScanCopy => {
+                let Some((t, secret)) = self.st.scan.as_ref().and_then(|s| crate::views::scan::copies(s.now())) else { return };
+                if if secret { self.copy_code(&t) } else { self.copy(&t) } {
+                    if !secret && self.remembers(&t) {
+                        self.keep(StashKind::Text(t));
+                    }
+                    if let Some(s) = &mut self.st.scan {
+                        s.copied = true;
+                    }
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Act::Peek => self.peek(),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),

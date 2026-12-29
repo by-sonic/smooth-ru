@@ -4,6 +4,7 @@ use crate::app::{file, App, Tick};
 use crate::icons::BIG;
 use crate::jobs::Copied;
 use crate::overlay::Slot;
+use crate::said;
 use crate::state::*;
 use crate::surface::Place;
 use crate::take::{self, Load};
@@ -82,7 +83,7 @@ pub fn sweep(stash: &Stash) {
 
 impl App {
     /// Is this text to be on the list?
-    fn remembers(&self, t: &str) -> bool {
+    pub fn remembers(&self, t: &str) -> bool {
         let f = &self.st.cfg.feeds;
         f.clipboard && !(f.skip_secrets && looks_secret(t))
     }
@@ -324,6 +325,18 @@ impl App {
         }
     }
     /// Text was read from a picture.
+    /// The QR codes of a picture have been read.
+    pub fn scanned(&mut self, found: Result<Vec<String>, String>) {
+        match found {
+            Ok(all) if all.is_empty() => self.say(said("No QR code in this picture", "На этой картинке нет QR-кода"), ""),
+            Ok(all) => {
+                self.open(What::Scan, None, None);
+                // Opening closes what was there, another code too.
+                self.st.scan = Some(Scan { all, at: 0, copied: false });
+            }
+            Err(e) => self.say(tr("Windows could not read this picture"), &e),
+        }
+    }
     pub fn words(&mut self, found: Result<String, String>) {
         match found {
             Ok(t) if t.is_empty() => self.say(tr("No text in this picture"), ""),

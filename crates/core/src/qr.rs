@@ -227,9 +227,124 @@ fn masked(mask: usize, x: usize, y: usize) -> bool {
     }
 }
 
+/// What the words in a code are for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Says {
+    /// An address to open: of a page, for a letter or for a call.
+    Link(String),
+    /// How to join a Wi-Fi network. Without a password it is open to everybody.
+    Wifi {
+        name: String,
+        password: Option<String>,
+    },
+    /// The key that makes login codes, and for which account. Whoever sees it can make them too.
+    Key {
+        of: String,
+    },
+    Text,
+}
+pub fn says(t: &str) -> Says {
+    let t = t.trim();
+    let begins = |s: &str| t.get(..s.len()).is_some_and(|b| b.eq_ignore_ascii_case(s));
+    if begins("otpauth://") || begins("otpauth-migration://") {
+        return Says::Key { of: account(t) };
+    }
+    if begins("WIFI:") {
+        let all = fields(&t[5..]);
+        let field = |k: &str| all.iter().find(|f| f.0.eq_ignore_ascii_case(k)).map(|f| f.1.clone()).filter(|v| !v.is_empty());
+        if let Some(name) = field("S") {
+            let open = field("T").is_none_or(|t| t.eq_ignore_ascii_case("nopass"));
+            return Says::Wifi { name, password: field("P").filter(|_| !open || field("T").is_none()) };
+        }
+    }
+    let link = ["https://", "http://", "mailto:", "tel:"].into_iter().any(|s| begins(s) && t.len() > s.len());
+    if link && !t.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        return Says::Link(t.into());
+    }
+    Says::Text
+}
+/// `S:My net;P:a\;b;;`: a sign that would end a field has a backslash in front of it.
+fn fields(t: &str) -> Vec<(String, String)> {
+    let (mut out, mut key, mut now, mut quoted) = (vec![], None, String::new(), false);
+    for c in t.chars() {
+        match c {
+            _ if quoted => {
+                now.push(c);
+                quoted = false;
+            }
+            '\\' => quoted = true,
+            ':' if key.is_none() => key = Some(std::mem::take(&mut now)),
+            ';' => out.extend(key.take().map(|k| (k, std::mem::take(&mut now)))),
+            _ => now.push(c),
+        }
+    }
+    out.extend(key.map(|k| (k, now)));
+    out
+}
+/// `otpauth://totp/Shop:ann@example.com?secret=…&issuer=Shop` is for `Shop · ann@example.com`.
+fn account(t: &str) -> String {
+    let (path, query) = t.split_once('?').unwrap_or((t, ""));
+    let label = readable(path.splitn(4, '/').nth(3).unwrap_or(""));
+    let issuer = query.split('&').find_map(|p| p.split_once('=').filter(|p| p.0.eq_ignore_ascii_case("issuer"))).map(|p| readable(p.1)).unwrap_or_default();
+    let (from, who) = label.split_once(':').map_or((issuer.as_str(), label.as_str()), |(a, b)| (a, b.trim()));
+    [from.trim(), who.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
+}
+/// With `%20` and the like put back.
+fn readable(t: &str) -> String {
+    let (b, mut out, mut i) = (t.as_bytes(), vec![], 0);
+    while i < b.len() {
+        let coded = (b[i] == b'%').then(|| t.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();
+        out.push(coded.unwrap_or(b[i]));
+        i += if coded.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+/// The part of an address that says whose it is.
+pub fn host(link: &str) -> &str {
+    let rest = link.split_once("://").map_or(link, |l| l.1);
+    let whose = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    // What stands before an @ only looks like a site.
+    whose.rsplit('@').next().unwrap_or(whose).trim_start_matches("www.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_code_is_known_by_what_it_says() {
+        let link = |t: &str| Says::Link(t.into());
+        for t in ["https://a.example/x?y=1", "HTTP://A.EXAMPLE", "mailto:ann@example.com", "tel:+1555010000"] {
+            assert_eq!(says(t), link(t));
+        }
+        // Nobody should be able to start a program or run a script with a poster.
+        for t in ["https://", "file:///C:/Windows/notepad.exe", "ms-settings:about", "javascript:alert(1)", "https://a.example/ b", "https://a\nb", "Table 7", ""] {
+            assert_eq!(says(t), Says::Text, "{t}");
+        }
+        assert_eq!(says(" https://a.example\n"), link("https://a.example"));
+    }
+    #[test]
+    fn a_network_and_its_password() {
+        let net = |name: &str, password: Option<&str>| Says::Wifi { name: name.into(), password: password.map(Into::into) };
+        assert_eq!(says("WIFI:T:WPA;S:Кафе на углу;P:kofe2026;;"), net("Кафе на углу", Some("kofe2026")));
+        assert_eq!(says(r"WIFI:S:a\;b\:c\\d;T:WPA;P:p\;q\,r;H:true;;"), net(r"a;b:c\d", Some("p;q,r")));
+        assert_eq!(says("wifi:T:nopass;S:Free;P:;;"), net("Free", None));
+        assert_eq!(says("WIFI:S:Old;P:secret"), net("Old", Some("secret")), "without an end or a kind");
+        assert_eq!(says("WIFI:T:WPA;P:lonely;;"), Says::Text, "no name");
+    }
+    #[test]
+    fn a_key_for_login_codes_is_told_by_its_account() {
+        let key = |of: &str| Says::Key { of: of.into() };
+        assert_eq!(says("otpauth://totp/Shop:ann%40example.com?secret=JBSWY3DP&issuer=Shop"), key("Shop · ann@example.com"));
+        assert_eq!(says("otpauth://totp/ann?secret=JBSWY3DP&issuer=My%20Shop"), key("My Shop · ann"));
+        assert_eq!(says("otpauth-migration://offline?data=CjEKCkhlbGxv"), key(""));
+        assert!(!format!("{:?}", says("otpauth://totp/a?secret=JBSWY3DP")).contains("JBSW"), "the key itself goes nowhere");
+    }
+    #[test]
+    fn the_site_is_the_one_that_opens() {
+        assert_eq!(host("https://www.a.example/login"), "a.example");
+        assert_eq!(host("https://bank.example@evil.example/x"), "evil.example");
+        assert_eq!((host("http://a.example:8080?x"), host("mailto:ann@example.com")), ("a.example:8080", "example.com"));
+    }
     /// Read it back the way a camera would, from the squares alone.
     fn read(c: &Code) -> String {
         let (n, version) = (c.size, (c.size - 17) / 4);

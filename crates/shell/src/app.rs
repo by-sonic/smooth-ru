@@ -2029,6 +2029,7 @@ impl App {
                 self.dirty |= topic::LISTS;
             }
             Msg::Words(found) => self.words(found),
+            Msg::Scanned(found) => self.scanned(found),
             Msg::Weather(turn, _) if !jobs::WEATHER.counts(turn) => {}
             Msg::Towns(turn, _) | Msg::Here(turn, _) if !jobs::TOWNS.counts(turn) => {}
             Msg::Events(turn, _) if !jobs::CALENDARS.counts(turn) => {}
@@ -3203,6 +3204,10 @@ impl App {
         self.forget_secret();
         if p.what == What::Archive {
             self.st.archive = None;
+        }
+        if p.what == What::Scan {
+            // It can be a password.
+            self.st.scan = None;
         }
         self.st.making = None;
         self.st.only = None;

@@ -45,6 +45,8 @@ pub enum What {
     Clips,
     /// The screenshot that was just taken.
     Shot,
+    /// What a QR code in a picture says.
+    Scan,
     /// A new version, and what is new in it.
     Update,
     Switcher,
@@ -393,6 +395,12 @@ pub enum Act {
     StashClear,
     /// Copy the words in a picture.
     Words(String),
+    /// Read the QR codes in it.
+    Scan(String),
+    /// On to the next of them, or back.
+    ScanNext(isize),
+    /// Copy what it says.
+    ScanCopy,
     /// Look at what is selected in the list with all the room there is, or go back to the list.
     Peek,
     Sort(Sort),
@@ -663,6 +671,20 @@ pub struct Code {
     pub until: Instant,
 }
 
+/// The QR codes found in a picture.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scan {
+    pub all: Vec<String>,
+    pub at: usize,
+    pub copied: bool,
+}
+impl Scan {
+    /// The one that is shown.
+    pub fn now(&self) -> &str {
+        self.all.get(self.at).map_or("", String::as_str)
+    }
+}
+
 /// A screenshot the pill has on offer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
@@ -867,6 +889,7 @@ pub struct State {
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
+    pub scan: Option<Scan>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     /// How loud the app is over whose icon the wheel turns; `None` when it plays nothing.
@@ -1096,6 +1119,7 @@ impl State {
             unfolded: None,
             toast: None,
             code: None,
+            scan: None,
             shot: None,
             volume_until: None,
             louder: None,

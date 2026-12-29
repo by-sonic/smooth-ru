@@ -290,6 +290,19 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Start
         }
         "code" => What::Code,
+        "scan" | "scan-wifi" | "scan-key" | "scan-text" | "scan-mail" | "scan-many" => {
+            let link = "https://github.com/by-sonic/smooth-ru/releases/latest";
+            let all: &[&str] = match name {
+                "scan-wifi" => &["WIFI:T:WPA;S:Кафе на углу;P:kofe2026;;"],
+                "scan-key" => &["otpauth://totp/Shop:ann%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Shop"],
+                "scan-text" => &["Стол 7. Заказ принимает Анна, кухня работает до одиннадцати. Если нужен детский стул, скажите об этом сразу: их всего два."],
+                "scan-mail" => &["mailto:ann@example.com"],
+                "scan-many" => &["Первый", link, "Третий"],
+                _ => &[link],
+            };
+            st.scan = Some(Scan { all: all.iter().map(|t| t.to_string()).collect(), at: (all.len() > 1) as usize, copied: name == "scan-many" });
+            What::Scan
+        }
         "update" | "updating" | "updated" | "stuck" => {
             st.update = new_version(name != "updated");
             match name {

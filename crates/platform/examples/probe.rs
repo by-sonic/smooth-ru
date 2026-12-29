@@ -231,6 +231,14 @@ fn main() {
                 wait(3000);
                 tray::stop();
             }
+            // What the QR codes in the pictures after it say.
+            "qr" => {
+                for p in std::env::args().skip(2) {
+                    let t = Instant::now();
+                    println!("{:?} in {:?}", qr::read(&p), t.elapsed());
+                }
+                return;
+            }
             "tray" => {
                 let (tx, rx) = std::sync::mpsc::channel();
                 tray::start(std::sync::Arc::new(move |e| {

@@ -93,6 +93,7 @@ pub enum Msg {
     Reads(bool),
     /// The words in a picture, or what went wrong.
     Words(Result<String, String>),
+    Scanned(Result<Vec<String>, String>),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
     /// It has been let go; `true` when somebody took it.
@@ -326,6 +327,15 @@ pub fn reads(link: &Link) {
 pub fn words(link: &Link, path: String) {
     let link = link.clone();
     thread("words", move || link.send(Msg::Words(os::ocr::read(&path).map(|l| read_text(&l)).map_err(|e| e.message()))));
+}
+
+pub fn scan(link: &Link, path: String) {
+    let link = link.clone();
+    thread("scan", move || {
+        // A picture can be anything, and whoever has asked is waiting for an answer.
+        let found = std::panic::catch_unwind(|| os::qr::read(&path));
+        link.send(Msg::Scanned(found.map_or_else(|_| Ok(vec![]), |f| f.map_err(|e| e.message()))));
+    });
 }
 
 /// Measures the computer when asked. `None`: nobody looks any more.

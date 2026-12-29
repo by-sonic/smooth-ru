@@ -21,7 +21,11 @@ fn find(p: &Pixels) -> Vec<String> {
     }
     // As it is, larger for one with very small squares, smaller for one that is blurred or noisy. Each also with light and
     // dark the other way round, as many draw it on a dark page.
-    let ways: &[(usize, usize)] = if w.max(h) < 900 { &[(1, 1), (3, 1), (1, 2)] } else { &[(1, 1), (1, 2), (1, 4), (2, 1)] };
+    let ways: &[(usize, usize)] = match w.max(h) {
+        0..=900 => &[(1, 1), (3, 1), (1, 2)],
+        901..=2000 => &[(1, 1), (1, 2), (2, 1)],
+        _ => &[(1, 1), (1, 2), (1, 4)],
+    };
     for &(up, down) in ways {
         let (nw, nh) = (w * up / down, h * up / down);
         if nw < 21 || nh < 21 || nw * nh > 40_000_000 {

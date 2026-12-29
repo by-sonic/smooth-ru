@@ -101,6 +101,10 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
+/// What reads the QR code in a picture is called.
+pub fn scan() -> &'static str {
+    crate::said("Read the QR code", "Прочитать QR-код")
+}
 fn sort_name(s: Sort) -> &'static str {
     match s {
         Sort::All => tr("All"),
@@ -292,6 +296,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     match &i.kind {
         StashKind::Image(p) => {
             more.extend((st.reads == Some(true)).then(|| (g::TEXT, tr("Copy the text in it"), Act::Words(p.clone()))));
+            more.push((g::QR, scan(), Act::Scan(p.clone())));
             more.extend([(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), (g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))]);
         }
         StashKind::Files(f) => more.extend(f.first().map(|f| (g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())))),
@@ -461,6 +466,7 @@ pub fn shot(ui: &mut Ui) {
     ]
     .into_iter()
     .chain(read)
+    .chain([(g::QR, scan(), Act::Scan(p.into()))])
     {
         ui.icon_button(foot.cut_right(36.0).center(34.0, 34.0), glyph, label, act);
     }
