@@ -1,5 +1,7 @@
 //! What can be seen at the bottom of the screen while Windows starts: `logon folder [seconds]`. Writes down when the taskbar of
 //! Windows and our bar appear and go, and takes a picture ten times a second.
+// No console: it would be in the picture.
+#![windows_subsystem = "windows"]
 use smooth_platform::image::{self, Pixels};
 use smooth_platform::{taskbar, util};
 use std::fmt::Write;
