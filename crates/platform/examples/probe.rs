@@ -121,6 +121,7 @@ fn main() {
                     }
                 }
             }
+            "vpn" => println!("{:?} in {:?}", vpn::list(), t.elapsed()),
             "selected" => {
                 let l = wins::Lister::default();
                 println!("in a list: {}", selection::in_a_list());

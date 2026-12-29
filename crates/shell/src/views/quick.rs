@@ -1,10 +1,12 @@
 //! Quick settings: what the status island grows into.
 use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
+use crate::said;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_platform::power::Mode;
+use smooth_platform::vpn;
 use std::rc::Rc;
 
 const W: f32 = 384.0;
@@ -55,9 +57,10 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            PAD * 2.0 + 2.0 * 62.0 + 8.0 + vpn_height(st) + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
+        Quick::Vpn => (PAD * 2.0 + 48.0 + (st.net.vpns.len() as f32 * 48.0).max(150.0) + 46.0).min(440.0),
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
@@ -81,6 +84,7 @@ pub fn draw(ui: &mut Ui, q: Quick) {
         }
         Quick::Wifi => wifi(ui, a),
         Quick::Bluetooth => bluetooth(ui, a),
+        Quick::Vpn => vpns(ui, a),
         Quick::Sound => {
             let mut a = a;
             head(ui, &mut a, tr("Sound"), None);
@@ -187,6 +191,17 @@ fn main(ui: &mut Ui, mut a: Rect) {
     let plan = st.mode.map(mode_name).or(st.plans.iter().find(|p| p.active).map(|p| p.name.as_str())).unwrap_or("");
     let saver = st.battery.is_some_and(|b| b.saver) || st.mode == Some(Mode::Efficiency);
     wide(ui, row[1], if saver { g::LEAF } else { g::SPEED }, tr("Power"), plan, saver, Act::Open(What::Quick(Quick::Power)), Some(Act::Open(What::Quick(Quick::Power))));
+    if !n.vpns.is_empty() {
+        a.cut_top(8.0);
+        let on = n.vpns.iter().find(|v| v.connected);
+        let sub = match (&n.dialing, on, n.vpns.as_slice()) {
+            (Some((name, connect)), ..) => format!("{name} · {}", under_way(*connect)),
+            (_, Some(v), _) => v.name.clone(),
+            (_, _, [v]) => format!("{} · {}", v.name, tr("Not connected").to_lowercase()),
+            _ => tr("Not connected").into(),
+        };
+        wide(ui, a.cut_top(62.0), g::SHIELD, "VPN", &sub, on.is_some(), dial(st), Some(Act::Open(What::Quick(Quick::Vpn))));
+    }
     a.cut_top(12.0);
     if let Some(s) = brightness(st, ui.ctx) {
         ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
@@ -362,6 +377,43 @@ fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
     ui.spot(r, label, 12.0, act).role = Role::Radio(on);
 }
 
+/// The tile is only there for those who have one: without a VPN in Windows there is nothing to switch.
+fn vpn_height(st: &State) -> f32 {
+    if st.net.vpns.is_empty() {
+        0.0
+    } else {
+        70.0
+    }
+}
+fn under_way(connect: bool) -> &'static str {
+    if connect {
+        said("connecting…", "подключаюсь…")
+    } else {
+        said("disconnecting…", "отключаюсь…")
+    }
+}
+/// What a click on the tile does: with a single VPN there is nothing to choose.
+fn dial(st: &State) -> Act {
+    let all = &st.net.vpns;
+    match (all.iter().find(|v| v.connected), all.as_slice()) {
+        _ if st.net.dialing.is_some() => Act::Open(What::Quick(Quick::Vpn)),
+        (Some(v), _) => Act::Vpn(v.name.clone(), false),
+        (_, [v]) => Act::Vpn(v.name.clone(), true),
+        _ => Act::Open(What::Quick(Quick::Vpn)),
+    }
+}
+fn vpns(ui: &mut Ui, mut a: Rect) {
+    head(ui, &mut a, "VPN", None);
+    ui.button(a.cut_bottom(36.0), Some(g::SETTINGS), tr("Windows settings"), Kind::Normal, Act::Url(vpn::PAGE.into()));
+    a.cut_bottom(10.0);
+    let n = ui.st.net.vpns.len();
+    if n == 0 {
+        ui.empty(a, g::SHIELD, said("No VPN is set up in Windows", "В Windows не настроен VPN"), "");
+    } else {
+        ui.out.body = Some((a, n as f32 * 48.0));
+    }
+}
+
 pub fn body(ui: &mut Ui, q: Quick) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
@@ -421,6 +473,33 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 ui.text(if d.connected { tr("Connected") } else { tr("Paired") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
             }
         }
+        Quick::Vpn => {
+            for v in &st.net.vpns {
+                let r = a.cut_top(48.0).inset(0.0, 2.0);
+                let (sub, act) = match &st.net.dialing {
+                    Some((name, connect)) if *name == v.name => (under_way(*connect), None),
+                    _ => (if v.connected { tr("Connected") } else { tr("Not connected") }, Some(Act::Vpn(v.name.clone(), !v.connected))),
+                };
+                let mut q = r.inset(12.0, 0.0);
+                ui.p.icon(g::SHIELD, q.cut_left(20.0), 15.0, if v.connected { c.accent } else { c.dim });
+                q.cut_left(12.0);
+                if act.is_some() {
+                    let label = if v.connected { said("Disconnect", "Отключить") } else { said("Connect", "Подключить") };
+                    let b = q.cut_right(ui.p.measure(label, 12.0, 600) + 22.0);
+                    let b = b.center(b.w, 28.0);
+                    ui.p.fill(b, 10.0, c.track);
+                    ui.center(label, b, 12.0, 600, c.text);
+                    q.cut_right(8.0);
+                }
+                ui.text(&v.name, rect(q.x, q.y + 4.0, q.w, 20.0), 13.0, 600, c.text);
+                ui.text(sub, rect(q.x, q.y + 22.0, q.w, 16.0), 11.5, 400, c.dim);
+                if let Some(act) = act {
+                    let s = ui.spot(r, &v.name, 12.0, act);
+                    s.role = Role::Toggle(v.connected);
+                    s.detail = sub.into();
+                }
+            }
+        }
         Quick::Sound => {
             ui.text(tr("Play through"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
             for d in &st.sound.devices {
@@ -476,6 +555,30 @@ fn sessions(ui: &mut Ui, mut a: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vpn_is_one_click_away() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+        let without = size(&st, ctx, Quick::Main).1;
+        let v = |name: &str, connected| vpn::Vpn { name: name.into(), connected };
+        let list = || Act::Open(What::Quick(Quick::Vpn));
+        let same = |a: Act, b: Act| match (a, b) {
+            (Act::Vpn(a, x), Act::Vpn(b, y)) => a == b && x == y,
+            (Act::Open(a), Act::Open(b)) => a == b,
+            _ => false,
+        };
+        st.net.vpns = vec![v("Office", false)];
+        assert_eq!(size(&st, ctx, Quick::Main).1, without + 70.0);
+        assert!(same(dial(&st), Act::Vpn("Office".into(), true)));
+        st.net.vpns.push(v("Home", false));
+        assert!(same(dial(&st), list()), "which of them?");
+        st.net.vpns[1].connected = true;
+        assert!(same(dial(&st), Act::Vpn("Home".into(), false)));
+        st.net.dialing = Some(("Home".into(), false));
+        assert!(same(dial(&st), list()), "it is under way");
+    }
 
     #[test]
     fn mixer_keeps_volume_and_tray_in_place() {

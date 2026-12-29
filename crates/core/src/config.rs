@@ -180,6 +180,8 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// How dark the shadows are, in per cent. At 0 there are none.
+    pub shadows: f32,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -369,6 +371,7 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            shadows: 45.0,
             accent: String::new(),
             font: String::new(),
             mac: false,
@@ -505,6 +508,7 @@ impl Config {
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.look.shadows = if self.look.shadows.is_finite() { self.look.shadows.clamp(0.0, 100.0).round() } else { 45.0 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
@@ -552,6 +556,12 @@ mod tests {
         assert!(!d.tiles && !d.folders && d.icon == 0 && d.paper.is_empty() && d.places);
         let d = Config::parse("[desktop]\ntiles = true\nicon = 9000\npaper = \"none\"\nshade = \"dark\"").desktop;
         assert_eq!(d, Desktop { tiles: true, icon: 256, shade: Shade::Dark, ..Desktop::default() });
+    }
+
+    #[test]
+    fn shadows_stay_within_reason() {
+        let shadows = |v: &str| Config::parse(&format!("[look]\nshadows = {v}")).look.shadows;
+        assert_eq!(["0", "35.4", "-3", "1000.0", "nan", "\"dark\""].map(shadows), [0.0, 35.0, 0.0, 100.0, 45.0, 45.0]);
     }
 
     #[test]

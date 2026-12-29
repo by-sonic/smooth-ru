@@ -63,6 +63,7 @@ pub enum Quick {
     Tray,
     Wifi,
     Bluetooth,
+    Vpn,
     Sound,
     Power,
 }
@@ -165,6 +166,7 @@ pub enum Slide {
     /// The film or song that is being looked at.
     Film,
     Tint,
+    Shadows,
     IconSize,
 }
 
@@ -274,6 +276,8 @@ pub enum Act {
     Wifi(bool),
     RefreshWifi,
     Bluetooth(bool),
+    /// Connect a VPN of Windows, or let it go.
+    Vpn(String, bool),
     Connect(String, bool),
     Disconnect,
     Output(String),

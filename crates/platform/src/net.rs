@@ -1,4 +1,5 @@
 //! Connection, Wi-Fi networks, Bluetooth.
+use crate::vpn::{self, Vpn};
 use crate::Post;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -39,6 +40,10 @@ pub struct Net {
     /// `None`: this computer has no such radio.
     pub wifi: Option<bool>,
     pub bluetooth: Option<bool>,
+    /// The VPN connections that are set up in Windows.
+    pub vpns: Vec<Vpn>,
+    /// The one that is being connected, or let go.
+    pub dialing: Option<(String, bool)>,
     pub networks: Vec<Wifi>,
     pub scanning: bool,
     /// Windows wants the location permission before it lists networks.
@@ -61,6 +66,10 @@ pub enum Cmd {
     /// See whether joining this network has worked; so many looks are left, and whether to forget on failure.
     Check(String, u8, bool),
     Disconnect,
+    /// Connect a VPN, or let it go.
+    Vpn(String, bool),
+    /// Whether that worked.
+    Dialed(String, bool),
 }
 
 fn radio(kind: RadioKind) -> Option<Radio> {
@@ -350,12 +359,15 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             }
         }
         let mut net = Net::default();
+        let mut watched = false;
         let mut pending: Option<Scan> = None;
         let mut last = None;
         let mut cmd = Cmd::Refresh;
         loop {
             let scan = matches!(cmd, Cmd::Scan);
             let devices = matches!(cmd, Cmd::Devices);
+            // They seldom change, and never without the network changing or somebody looking.
+            let vpns = matches!(cmd, Cmd::Refresh | Cmd::Vpn(..) | Cmd::Dialed(..));
             match cmd {
                 Cmd::Scanned(until) => {
                     // An answer can arrive just after its timeout, even during another scan.
@@ -390,6 +402,21 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                         }
                     }
                 }
+                Cmd::Vpn(name, on) => {
+                    net.dialing = Some((name.clone(), on));
+                    let own = own.clone();
+                    crate::util::thread("vpn", move || {
+                        let done = vpn::switch(&name, on);
+                        let _ = own.send(Cmd::Dialed(name, done));
+                    });
+                }
+                Cmd::Dialed(name, done) => {
+                    net.dialing.take_if(|d| d.0 == name);
+                    if !done {
+                        // There Windows asks for the password, or says what is wrong.
+                        crate::util::open(vpn::PAGE);
+                    }
+                }
                 Cmd::Disconnect => unsafe {
                     if let Some(w) = Wlan::open() {
                         WlanDisconnect(w.handle, &w.interface, None);
@@ -400,6 +427,16 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             status(&mut net);
             let on = |k| radio(k).map(|r| r.State().is_ok_and(|s| s == RadioState::On));
             (net.wifi, net.bluetooth) = (on(RadioKind::WiFi), on(RadioKind::Bluetooth));
+            if vpns {
+                net.vpns = vpn::list();
+                // Somebody may connect one in the settings of Windows. Without any there is nothing to wait for.
+                if !net.vpns.is_empty() && !std::mem::replace(&mut watched, true) {
+                    let send = own.clone();
+                    vpn::watch(move || {
+                        let _ = send.send(Cmd::Refresh);
+                    });
+                }
+            }
             if net.wifi != Some(true) {
                 pending = None;
             } else if scan && pending.is_none() {
