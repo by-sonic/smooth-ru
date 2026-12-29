@@ -32,6 +32,10 @@ impl<M: PartialEq> Looks<M> {
         self.skipped = 0;
         true
     }
+    /// Asked more often than once a turn, so that a change is seen sooner. Everything else still waits for its `turn`.
+    pub fn glance(&mut self, mark: Option<M>, turn: bool) -> bool {
+        (turn || mark.is_some() && mark != self.mark) && self.due(mark)
+    }
     /// The last look was not the whole truth, or something is about to change.
     pub fn again(&mut self) {
         self.more = self.more.max(1);
@@ -106,6 +110,18 @@ mod tests {
         assert!(l.due(Some(1)), "the first time there is always something to see");
         assert_eq!(turns(&mut l, Some(1), 40), AFTER as usize);
         assert!(l.due(Some(2)), "a change is seen in the same turn");
+    }
+    #[test]
+    fn a_glance_between_turns_only_sees_a_change() {
+        let mut l = Looks::default();
+        assert!(l.glance(Some(1), true));
+        assert!((0..50).all(|_| !l.glance(Some(1), false)), "the looks that follow a change wait for their turns");
+        assert!(l.glance(Some(2), false), "a change does not");
+        assert!(!l.glance(Some(2), false));
+        assert_eq!((0..40).filter(|_| l.glance(Some(2), true)).count(), AFTER as usize);
+        l.again();
+        assert!(!l.glance(Some(2), false) && l.glance(Some(2), true));
+        assert!(!l.glance(None, false) && l.glance(None, true), "without a mark there is nothing to see between turns");
     }
     #[test]
     fn a_wrong_mark_only_delays() {

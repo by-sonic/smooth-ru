@@ -1,5 +1,6 @@
 //! How long a notification takes from its program to us: `lag [times] [seconds of quiet before each]`.
 //! It shows real notifications in the name of PowerShell, without a banner, and takes each away again.
+//! `lag click <title>` clicks the one with this title, as our panel does.
 use smooth_platform::notify::{self, Cmd, Event};
 use std::sync::mpsc::channel;
 use std::sync::Arc;
@@ -21,8 +22,30 @@ fn show(title: &str) -> Result<ToastNotification> {
     Ok(toast)
 }
 
+fn click(title: &str) {
+    let (tx, rx) = channel();
+    let listener = notify::start(Arc::new(move |e| {
+        let _ = tx.send(e);
+    }));
+    while let Ok(e) = rx.recv_timeout(Duration::from_secs(10)) {
+        let Event::All(notes, _) = e else { continue };
+        let Some(n) = notes.iter().find(|n| n.title == title) else { continue };
+        println!("{} | {:?}", n.aumid, n.click);
+        println!("told: {}", n.click.as_ref().is_some_and(|c| notify::clicked(&n.aumid, c)));
+        break;
+    }
+    let _ = listener.send(Cmd::Stop);
+}
+
 fn main() -> Result<()> {
-    let mut args = std::env::args().skip(1).filter_map(|a| a.parse::<u64>().ok());
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if let [what, title] = &words[..] {
+        if what == "click" {
+            click(title);
+            return Ok(());
+        }
+    }
+    let mut args = words.iter().filter_map(|a| a.parse::<u64>().ok());
     let (times, quiet) = (args.next().unwrap_or(5), args.next().unwrap_or(25));
     let (tx, rx) = channel();
     let listener = notify::start(Arc::new(move |e| {

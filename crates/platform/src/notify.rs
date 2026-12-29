@@ -59,6 +59,9 @@ pub enum Cmd {
 /// How long to wait before looking again. Windows could tell when something is written to that folder, but does so many
 /// seconds late or not at all while it keeps the list open, so somebody has to go and see.
 pub(crate) const TURN: Duration = Duration::from_millis(1500);
+/// How long to wait before seeing whether something was written. The banner of Windows would be there at once, and this
+/// costs next to nothing.
+const GLANCE: Duration = Duration::from_millis(300);
 
 /// Windows counts tenths of a microsecond since 1601.
 pub(crate) const SECOND: i64 = 10_000_000;
@@ -206,10 +209,13 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         // The ones the user removed or cleared, kept out until Windows stops listing them.
         let mut gone: HashSet<u32> = HashSet::new();
         let mut looks = Looks::default();
+        let mut turn = Instant::now();
         loop {
             // The change event only works for packaged apps, so see whether something was written. Now and then look
             // anyway: some run out.
-            match rx.recv_timeout(TURN) {
+            let told = rx.recv_timeout(GLANCE);
+            let whole = told.is_ok() || turn.elapsed() >= TURN;
+            match told {
                 Ok(Cmd::Remove(id)) => {
                     let _ = l.RemoveNotification(id);
                     gone.insert(id);
@@ -228,7 +234,11 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 Ok(Cmd::Stop) | Err(_) => break,
             }
             // Before the look: what is written during it counts for the next one.
-            if !looks.due(stamp()) {
+            let worth = looks.glance(stamp(), whole);
+            if whole {
+                turn = Instant::now();
+            }
+            if !worth {
                 continue;
             }
             let access = l.GetAccessStatus();
