@@ -239,7 +239,11 @@ pub fn folder(col: Color, sign: Option<&Art>) -> Art {
         let on = |x: f32, y: f32| {
             let (px, py) = (x as i32 - left, y as i32 - up);
             let there = px >= 0 && py >= 0 && px < s.w as i32 && py < s.h as i32;
-            if there { s.at(px, py)[3] / 255.0 } else { 0.0 }
+            if there {
+                s.at(px, py)[3] / 255.0
+            } else {
+                0.0
+            }
         };
         // The lines of the font are thin. Here they have to be seen from afar.
         let bold = |x: f32, y: f32| [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].iter().map(|o| on(x + o.0, y + o.1)).fold(0.0, f32::max);
@@ -353,10 +357,22 @@ fn waves(x: f32, y: f32, dark: bool, h: f32) -> [f32; 3] {
 /// Large soft lights that run into each other.
 fn glow(x: f32, y: f32, dark: bool) -> [f32; 3] {
     const DAY: [(f32, f32, f32, u32); 7] = [
-        (-0.75, 0.10, 0.52, 0x7cc7ff), (0.05, -0.05, 0.50, 0xc9b6ff), (0.80, 0.15, 0.50, 0xffb3c8), (-0.55, 0.85, 0.50, 0x5e8bff), (0.15, 0.60, 0.36, 0xff9d7a), (0.75, 0.90, 0.52, 0xffcf87), (-0.15, 1.05, 0.40, 0xb06bf0),
+        (-0.75, 0.10, 0.52, 0x7cc7ff),
+        (0.05, -0.05, 0.50, 0xc9b6ff),
+        (0.80, 0.15, 0.50, 0xffb3c8),
+        (-0.55, 0.85, 0.50, 0x5e8bff),
+        (0.15, 0.60, 0.36, 0xff9d7a),
+        (0.75, 0.90, 0.52, 0xffcf87),
+        (-0.15, 1.05, 0.40, 0xb06bf0),
     ];
     const NIGHT: [(f32, f32, f32, u32); 7] = [
-        (-0.75, 0.10, 0.52, 0x0c1a3f), (0.05, -0.05, 0.50, 0x24145a), (0.80, 0.15, 0.50, 0x4a1650), (-0.55, 0.85, 0.50, 0x123a8c), (0.15, 0.60, 0.36, 0xa0306a), (0.75, 0.90, 0.52, 0x7a2c2e), (-0.15, 1.05, 0.40, 0x3a1c92),
+        (-0.75, 0.10, 0.52, 0x0c1a3f),
+        (0.05, -0.05, 0.50, 0x24145a),
+        (0.80, 0.15, 0.50, 0x4a1650),
+        (-0.55, 0.85, 0.50, 0x123a8c),
+        (0.15, 0.60, 0.36, 0xa0306a),
+        (0.75, 0.90, 0.52, 0x7a2c2e),
+        (-0.15, 1.05, 0.40, 0x3a1c92),
     ];
     // Bent, or one would see that they are circles.
     let (u, v) = (x + 0.10 * (y * 4.1 + 0.6).sin() + 0.04 * (y * 9.0 + x * 3.0).sin(), y + 0.11 * (x * 3.3 + 1.1).sin() + 0.03 * (x * 8.0 - y * 4.0).cos());
@@ -373,11 +389,7 @@ fn glow(x: f32, y: f32, dark: bool) -> [f32; 3] {
 
 /// Sand, with the sun low above it, or the moon.
 fn dunes(x: f32, y: f32, dark: bool, h: f32) -> [f32; 3] {
-    let (high, low, light, lit, shade, haze) = if dark {
-        (0x0b1230, 0x3b3a6e, 0xe8ecff, 0x6c6fa8, 0x171a3c, 0x3f4076)
-    } else {
-        (0x4e8fd6, 0xffd7ae, 0xfff3d6, 0xffc58a, 0x9a4a3c, 0xffcfa6)
-    };
+    let (high, low, light, lit, shade, haze) = if dark { (0x0b1230, 0x3b3a6e, 0xe8ecff, 0x6c6fa8, 0x171a3c, 0x3f4076) } else { (0x4e8fd6, 0xffd7ae, 0xfff3d6, 0xffc58a, 0x9a4a3c, 0xffcfa6) };
     let mut c = mix(rgb(high), rgb(low), smooth(-0.05, 0.62, y));
     let away = ((x - 0.42).powi(2) + (y - if dark { 0.20 } else { 0.40 }).powi(2)).sqrt();
     let disc = if dark { 0.034 } else { 0.045 };

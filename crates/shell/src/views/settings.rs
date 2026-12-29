@@ -371,7 +371,11 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Wallpaper"));
             l.papers(&d.paper);
             let what = said("By day from 7 to 19, then the evening", "С 7 до 19 дневные, потом вечерние");
-            l.pick(said("Light", "Освещение"), what, picks!(d.shade, desktop.shade; said("By the clock", "По часам") => Shade::Auto, said("Day", "День") => Shade::Light, said("Evening", "Вечер") => Shade::Dark));
+            l.pick(
+                said("Light", "Освещение"),
+                what,
+                picks!(d.shade, desktop.shade; said("By the clock", "По часам") => Shade::Auto, said("Day", "День") => Shade::Light, said("Evening", "Вечер") => Shade::Dark),
+            );
             l.button(said("A picture of your own", "Своя картинка"), "", said("Choose…", "Выбрать…"), Act::Desk(DeskAct::OwnPaper));
             l.section(said("Undo", "Отмена"));
             let what = said("Icons, folders, their size and the wallpaper", "Значки, папки, размер и обои");

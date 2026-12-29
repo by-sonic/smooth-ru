@@ -202,7 +202,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.archive = Some(a);
             What::Archive
         }
-        "glance-picture" | "glance-text" | "glance-other" | "glance-pdf" => {
+        "glance-picture" | "glance-text" | "glance-other" | "glance-pdf" | "glance-folder" => {
             use crate::glance::{Glance, Shows};
             let picture = r"C:\Windows\Web\Wallpaper\ThemeB\img25.jpg";
             let (path, name, size, shows) = match name {
@@ -219,6 +219,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     let (n, s) = os::pdf::pages(&path).ok()?;
                     (path, "example.pdf".into(), 612_000, Shows::Pages(n, s))
                 }
+                "glance-folder" => (r"C:\Windows".into(), t("Music"), 0, Shows::Folder(3, 128, Some(smooth_core::desk::Look { colour: 0xe0509a, sign: Some('\u{E8D6}') }))),
                 _ => (r"C:\Windows\regedit.exe".into(), "regedit.exe".into(), 370_000, Shows::Other(None)),
             };
             st.glance = Some(Glance::of(path, name, size, shows));

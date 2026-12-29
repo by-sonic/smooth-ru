@@ -55,7 +55,15 @@ pub fn draw(ui: &mut Ui) {
     head.cut_right(6.0);
     ui.button(head.cut_right(w).center(w, 30.0), None, open, Kind::Normal, Act::Url(g.path.clone()));
     head.cut_right(10.0);
-    ui.picture(&IconRef::File(g.path.clone()), head.cut_left(26.0).center(24.0, 24.0));
+    let small = head.cut_left(26.0).center(24.0, 24.0);
+    let dressed = match &g.shows {
+        Shows::Folder(_, _, Some(l)) => st.icon(&format!("{}{}", crate::desk::FOLDER, l.key())),
+        _ => None,
+    };
+    match dressed {
+        Some(b) => ui.p.image_fit(&b, small, 1.0),
+        None => ui.picture(&IconRef::File(g.path.clone()), small),
+    }
     head.cut_left(10.0);
     let sub = about(g);
     let two = !sub.is_empty();
@@ -128,8 +136,7 @@ fn folder(ui: &mut Ui, mut a: Rect, path: &str, name: &str, look: Option<Look>) 
         let r = r.center(32.0, 32.0);
         let on = look.is_some_and(|l| l.colour == col);
         if on {
-            ui.p.circle(r.cx(), r.cy(), 16.0, c.text);
-            ui.p.circle(r.cx(), r.cy(), 14.0, smooth_core::color::Color::BLACK);
+            ui.p.ring(r.cx(), r.cy(), 15.0, 2.0, 1.0, c.text, c.text);
         }
         ui.p.circle(r.cx(), r.cy(), 12.0, smooth_core::color::rgb(col));
         let what = format!("{} {}", said("Colour", "Цвет"), n + 1);

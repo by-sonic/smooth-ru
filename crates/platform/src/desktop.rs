@@ -133,7 +133,14 @@ fn link(path: &Path) -> Result<IShellLinkW> {
 }
 fn customs(path: &Path, icon: Option<&str>, index: i32) -> Result<()> {
     let mut icon: Vec<u16> = icon.unwrap_or_default().encode_utf16().chain([0]).collect();
-    let mut s = SHFOLDERCUSTOMSETTINGS { dwSize: size_of::<SHFOLDERCUSTOMSETTINGS>() as u32, dwMask: FCSM_ICONFILE, pszIconFile: PWSTR(icon.as_mut_ptr()), cchIconFile: 0, iIconIndex: index, ..Default::default() };
+    let mut s = SHFOLDERCUSTOMSETTINGS {
+        dwSize: size_of::<SHFOLDERCUSTOMSETTINGS>() as u32,
+        dwMask: FCSM_ICONFILE,
+        pszIconFile: PWSTR(icon.as_mut_ptr()),
+        cchIconFile: 0,
+        iIconIndex: index,
+        ..Default::default()
+    };
     unsafe { SHGetSetFolderCustomSettings(&mut s, &HSTRING::from(path.as_os_str()), FCS_FORCEWRITE) }
 }
 fn whole(path: &str) -> String {
@@ -153,7 +160,13 @@ pub fn icon(path: &Path, kind: Kind) -> Option<(String, i32)> {
             Kind::Url => desk::url_icon(&std::fs::read(path).ok()?)?,
             Kind::Folder => {
                 let mut b = [0u16; 1024];
-                let mut s = SHFOLDERCUSTOMSETTINGS { dwSize: size_of::<SHFOLDERCUSTOMSETTINGS>() as u32, dwMask: FCSM_ICONFILE, pszIconFile: PWSTR(b.as_mut_ptr()), cchIconFile: b.len() as u32, ..Default::default() };
+                let mut s = SHFOLDERCUSTOMSETTINGS {
+                    dwSize: size_of::<SHFOLDERCUSTOMSETTINGS>() as u32,
+                    dwMask: FCSM_ICONFILE,
+                    pszIconFile: PWSTR(b.as_mut_ptr()),
+                    cchIconFile: b.len() as u32,
+                    ..Default::default()
+                };
                 SHGetSetFolderCustomSettings(&mut s, &HSTRING::from(path.as_os_str()), FCS_READ).ok()?;
                 (crate::util::text(&b), s.iIconIndex)
             }
@@ -163,7 +176,11 @@ pub fn icon(path: &Path, kind: Kind) -> Option<(String, i32)> {
 }
 /// The file such an icon is written down in.
 pub fn holder(path: &Path, kind: Kind) -> PathBuf {
-    if kind == Kind::Folder { path.join("desktop.ini") } else { path.to_path_buf() }
+    if kind == Kind::Folder {
+        path.join("desktop.ini")
+    } else {
+        path.to_path_buf()
+    }
 }
 /// Give it an icon, or take it away.
 pub fn give(path: &Path, kind: Kind, icon: Option<(&str, i32)>) -> Result<()> {
@@ -351,7 +368,7 @@ fn dib(p: &Pixels) -> Vec<u8> {
     for y in (0..h).rev() {
         for q in p.bgra[y * w * 4..(y + 1) * w * 4].as_chunks::<4>().0 {
             let a = q[3] as u32;
-            let c = |v: u8| if a == 0 { 0 } else { (v as u32 * 255 / a).min(255) as u8 };
+            let c = |v: u8| (v as u32 * 255).checked_div(a).unwrap_or(0).min(255) as u8;
             out.extend([c(q[0]), c(q[1]), c(q[2]), q[3]]);
         }
     }
