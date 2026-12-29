@@ -4,7 +4,7 @@ use crate::win::{call, Call};
 use smooth_core::i18n::{pair, tr};
 use smooth_core::store::write_atomic;
 use smooth_core::APP;
-use smooth_platform::{apps, taskbar, util};
+use smooth_platform::{apps, logon, taskbar, util};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -31,10 +31,39 @@ fn wrong(m: impl std::fmt::Display) -> Error {
     Error::new(E_FAIL, m.to_string())
 }
 
+/// What a copy is told that Windows starts by itself.
+pub const STARTUP: &str = "--startup";
+fn at_start(exe: &str) -> String {
+    format!("\"{exe}\" {STARTUP}")
+}
+/// The program in an entry, if it is there.
+fn program(entry: &str) -> Option<String> {
+    let there = |p: &str| Path::new(p).is_file();
+    Some(smooth_core::removal::split(entry, there).0).filter(|p| there(p))
+}
 /// Whether what stands there still starts something.
 fn starts(entry: &str) -> bool {
-    let there = |p: &str| Path::new(p).is_file();
-    there(&smooth_core::removal::split(entry, there).0)
+    program(entry).is_some()
+}
+/// Is Windows to start this very copy? Somebody may have switched that off there, or have chosen another one.
+pub fn wanted() -> bool {
+    let entry = util::reg_text(HKEY_CURRENT_USER, RUN, APP).and_then(|e| program(&e));
+    autostart() && entry.is_some_and(|p| p.eq_ignore_ascii_case(&exe().to_string_lossy()))
+}
+/// Explorer gets to the programs under `Run` seconds after its own taskbar is there. A task starts us as soon as somebody signs in.
+/// The entry stays: Windows shows it and lets it be switched off, and it does the job where there can be no task. Only a copy that
+/// has proved itself does this, since an older one that comes back after a failed update does not know the word.
+pub fn hasten() {
+    let task = logon::name(APP);
+    if wanted() {
+        let exe = exe().to_string_lossy().into_owned();
+        if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_none_or(|e| e != at_start(&exe)) {
+            let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &at_start(&exe));
+        }
+        let _ = logon::start(&task, crate::said("Starts Smooth RU at sign-in, before the taskbar of Windows", "Запускает Smooth RU при входе, раньше панели задач Windows"), &exe, STARTUP);
+    } else if !autostart() {
+        let _ = logon::stop(&task);
+    }
 }
 pub fn autostart() -> bool {
     let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
@@ -44,13 +73,13 @@ pub fn autostart() -> bool {
 /// still there was chosen, and stays.
 pub fn mend_autostart() {
     if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|e| !starts(&e)) {
-        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()));
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &at_start(&exe().to_string_lossy()));
     }
 }
 pub fn set_autostart(on: bool) -> Done {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &at_start(&exe().to_string_lossy()))
     } else {
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
         Ok(())
@@ -128,7 +157,7 @@ pub fn install() -> Done {
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
+            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &at_start(&path))?;
         }
         let spawn = |flags: u32| Command::new(&to).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(flags).spawn();
         let base = CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0;
@@ -177,6 +206,7 @@ pub fn uninstall() -> Done {
         }
     }
     set_autostart(false)?;
+    hasten();
     crate::associations::forget();
     crate::desk::forget();
     let _ = std::fs::remove_file(shortcut());

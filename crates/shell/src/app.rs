@@ -79,6 +79,8 @@ pub enum Tick {
     /// Something new may lie on the desktop.
     Desk,
     Cover,
+    /// Has Explorer come up by now?
+    Bars,
     /// The room for windows has changed.
     Rooms,
     /// The pointer has rested on the preview of a window.
@@ -366,6 +368,9 @@ pub struct App {
     xbox: bool,
     /// The taskbar of Explorer that knows of us.
     explorer: isize,
+    /// When we started, and whether Explorer has come up only after that and is still busy with it.
+    since: Instant,
+    early: bool,
     rooms: taskbar::Rooms,
     visible: bool,
     /// How often the computer was measured since the numbers came into view.
@@ -575,6 +580,8 @@ impl App {
             game: false,
             xbox: false,
             explorer: taskbar::main_bar(),
+            since: Instant::now(),
+            early: false,
             rooms: taskbar::Rooms::now(),
             visible: true,
             looks: 0,
@@ -1088,6 +1095,7 @@ impl App {
                 self.after(Tick::Look, self.pause());
             }
             Tick::Cover => taskbar::cover_again(),
+            Tick::Bars => self.look_for_explorer(),
             Tick::Tip => self.show_tip(),
             Tick::Peek => self.peek_now(),
             Tick::Line => self.dirty |= topic::MEDIA,
@@ -1203,7 +1211,12 @@ impl App {
                 }
             }
             Tick::Clean if self.st.update.busy() => {}
-            Tick::Clean => crate::update::clean(),
+            Tick::Clean => {
+                crate::update::clean();
+                if !self.run.trial && !self.run.hands_off {
+                    util::thread("logon", crate::install::hasten);
+                }
+            }
             Tick::Glance => self.glance_on(),
             Tick::Work => {
                 if !self.st.works.is_empty() {
@@ -1399,7 +1412,9 @@ impl App {
                 // Each of our windows hears this, and also when the tray asks programs for their icons. Every strip that is
                 // given back and asked for again moves maximised windows and the icons of the desktop.
                 let now = taskbar::main_bar();
-                if now != 0 && std::mem::replace(&mut self.explorer, now) != now {
+                if self.waiting(Tick::Bars) {
+                    self.look_for_explorer();
+                } else if now != 0 && std::mem::replace(&mut self.explorer, now) != now {
                     smooth_platform::indicator::wake();
                     // A new taskbar knows nothing about the old one, nor about our strips.
                     if !self.run.trial {
@@ -2441,10 +2456,17 @@ impl App {
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
         self.take_keys();
-        let g = &self.st.cfg.general;
-        let on = !self.run.trial;
-        if on && g.replace_taskbar {
-            taskbar::hide();
+        let (on, replace) = (!self.run.trial, self.st.cfg.general.replace_taskbar);
+        if on && replace && taskbar::main_bar() == 0 {
+            // Windows has started us before Explorer. There is nothing to hide yet, nobody to ask for room, and no list of icons.
+            // Our bar can be seen already.
+            return self.after(Tick::Bars, 0);
+        }
+        self.cancel(Tick::Bars);
+        if on && replace {
+            // One that has only just started answers late, and would show its taskbar until then.
+            let new = std::mem::take(&mut self.early) || os::desktop::explorer_age().is_some_and(|s| s < 60);
+            taskbar::hide(new);
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
             taskbar::finish(Duration::from_millis(300));
@@ -2458,6 +2480,22 @@ impl App {
             self.st.progress.clear();
         }
         self.reserve();
+    }
+    /// Explorer has not been there so far. The moment its taskbar exists it is ours to hide, best before it is painted once.
+    fn look_for_explorer(&mut self) {
+        let now = taskbar::main_bar();
+        if now == 0 {
+            // Seldom, once this is no sign-in any more but an Explorer that somebody has ended.
+            return self.after(Tick::Bars, if self.since.elapsed() < Duration::from_secs(60) { 8 } else { 500 });
+        }
+        self.explorer = now;
+        self.early = true;
+        self.take_over();
+        smooth_platform::indicator::wake();
+        self.places_before();
+        // Some of this comes from Explorer, and it was not there to ask.
+        self.apps_changed(1500);
+        self.wallpaper();
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {

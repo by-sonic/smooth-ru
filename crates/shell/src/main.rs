@@ -88,7 +88,13 @@ fn main() {
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_language(util::system_look().language);
     match first {
-        "" | "--try" => run(first == "--try"),
+        "" | "--try" => run(first == "--try", false),
+        // By the task or by Explorer, whichever comes first. The other one finds nothing to do.
+        install::STARTUP => {
+            if install::wanted() && !guard::running() {
+                run(false, true)
+            }
+        }
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
@@ -143,9 +149,13 @@ fn hand(verb: win::Verb, paths: &[String]) {
     }
 }
 
-fn run(trial: bool) {
+/// `by_itself`: nobody has asked for it just now, so there is nothing to show if a copy runs already.
+fn run(trial: bool, by_itself: bool) {
     let since = Instant::now();
     while !guard::alone() {
+        if by_itself {
+            return;
+        }
         // One that is about to end no longer answers. Then this one takes its place.
         if win::call(win::Call::Show).is_some() || since.elapsed() > Duration::from_secs(5) {
             return;

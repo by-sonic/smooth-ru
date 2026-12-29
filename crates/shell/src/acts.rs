@@ -762,6 +762,7 @@ impl App {
                     self.say(tr("That did not work"), &e.message());
                 }
                 self.st.autostart = crate::install::autostart();
+                util::thread("logon", crate::install::hasten);
                 self.dirty |= topic::VIEW;
             }
             Act::Mac(on) => {

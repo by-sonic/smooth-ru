@@ -536,10 +536,11 @@ impl App {
         if self.run.trial || !self.st.cfg.desktop.places {
             return;
         }
-        let now = grid_within(500);
         let mut known: Places = store::load(&Place::ours().places());
+        let known = known.remove(&screens());
         let just = desktop::explorer_age().is_some_and(|s| s < NEW);
-        self.places = known.remove(&screens()).filter(|_| just || now.is_none()).or(now);
+        // While Windows is starting only what is known counts, and Explorer has no time to answer.
+        self.places = if just { known.or_else(|| grid_within(500)) } else { grid_within(500).or(known) };
         self.unsettled(1500, if just { 3 } else { 1 });
     }
     /// Explorer will move icons, or has done so. Until they are back, no place is worth remembering.

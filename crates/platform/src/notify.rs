@@ -208,7 +208,12 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
     let _ = tx.send(Cmd::Look);
     watch(tx.clone());
     crate::util::thread("notifications", move || {
-        let Ok(l) = UserNotificationListener::Current() else { return post(Event::Denied) };
+        // Right after signing in the part of Windows that keeps them may not be there yet.
+        let listener = |wait| {
+            std::thread::sleep(Duration::from_secs(wait));
+            UserNotificationListener::Current().ok()
+        };
+        let Some(l) = [0, 1, 2, 5, 15].into_iter().find_map(listener) else { return post(Event::Denied) };
         let allowed = |s: Result<UserNotificationListenerAccessStatus>| s.is_ok_and(|s| s == UserNotificationListenerAccessStatus::Allowed);
         let mut denied = !allowed(l.GetAccessStatus()) && !allowed(l.RequestAccessAsync().and_then(|a| a.join()));
         if denied {

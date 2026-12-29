@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -112,6 +113,11 @@ fn data(h: HWND) -> APPBARDATA {
 }
 fn state() -> u32 {
     unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) as u32 }
+}
+/// The same as Explorer keeps it for its next start. While it is only just starting it does not answer yet.
+fn kept_state() -> u32 {
+    let all = crate::util::reg_bytes(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StuckRects3", "Settings");
+    all.and_then(|b| b.get(8).copied()).unwrap_or(0) as u32 & ABS_AUTOHIDE
 }
 fn set_state(state: u32) {
     if let Some(h) = explorer_bars().first() {
@@ -244,9 +250,10 @@ static RETURNED: AtomicBool = AtomicBool::new(true);
 pub fn hidden() -> bool {
     note().exists()
 }
-pub fn hide() {
-    ask(|| {
-        let state = (!hidden()).then(state);
+/// `new`: Explorer is only just starting.
+pub fn hide(new: bool) {
+    ask(move || {
+        let state = (!hidden()).then(if new { kept_state } else { state });
         if state.is_some_and(|s| smooth_core::store::write_atomic(&note(), s.to_string().as_bytes()).is_err()) {
             return;
         }
