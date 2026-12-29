@@ -181,6 +181,7 @@ pub fn tone_name(t: u8) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smooth_core::edit::TextBox;
     use smooth_core::emoji::RECENT;
     fn state() -> State {
         State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None })
