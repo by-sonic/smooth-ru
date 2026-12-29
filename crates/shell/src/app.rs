@@ -2288,13 +2288,14 @@ impl App {
             let same = old.iter().position(|s| s.m == m).map(|n| old.remove(n));
             self.screens.push(match same {
                 Some(s) => s,
-                None => Overlay::new(&self.gfx, &self.st, &m, full == Some(m.id), game)?,
+                None => {
+                    let new = Overlay::new(&self.gfx, &self.st, &m, full == Some(m.id), game)?;
+                    crate::drop::accept(new.input);
+                    new
+                }
             });
         }
         drop(old);
-        for s in &self.screens {
-            crate::drop::accept(s.input);
-        }
         self.st.monitor = self.screens.first().map_or(0, |s| s.m.id);
         self.st.main = self.st.monitor;
         self.st.bars = self.screens.iter().map(|s| s.m.id).collect();
