@@ -651,8 +651,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "smooth-archiver"
+version = "0.14.0"
+dependencies = [
+ "lzfse_rust",
+ "rars",
+ "serde_json",
+ "sevenz-rust2",
+ "smooth-pack",
+ "windows",
+ "winresource",
+ "zlib-rs",
+]
+
+[[package]]
 name = "smooth-compose"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -663,7 +677,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "lzfse_rust",
  "miniz_oxide",
@@ -675,22 +689,20 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.13.0"
+version = "0.14.0"
 
 [[package]]
 name = "smooth-pack"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
- "lzfse_rust",
- "rars",
- "sevenz-rust2",
+ "serde",
+ "serde_json",
  "windows",
- "zlib-rs",
 ]
 
 [[package]]
 name = "smooth-platform"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "rqrr",
  "smooth-core",
@@ -702,14 +714,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "serde_json",
  "smooth-compose",

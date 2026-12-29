@@ -1,0 +1,20 @@
+[package]
+name = "smooth-archiver"
+description = "Reads and makes archives, in a process of its own"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+lzfse_rust.workspace = true
+rars.workspace = true
+serde_json.workspace = true
+sevenz-rust2.workspace = true
+smooth-pack.workspace = true
+windows.workspace = true
+zlib-rs.workspace = true
+
+[build-dependencies]
+winresource = "0.1"

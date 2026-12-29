@@ -81,6 +81,8 @@ pub enum Msg {
     Glance(String, u64, crate::glance::Found),
     /// Something about an archive is finished.
     Archive(crate::archives::Done),
+    /// The archiver has come a little further, or is there.
+    ToolComes,
     /// The folder was chosen: out of which archive, what, its password and where to.
     TakeOut(PathBuf, Option<Vec<usize>>, Option<String>, PathBuf),
     /// What came of ending a program as an administrator.

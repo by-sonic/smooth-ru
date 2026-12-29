@@ -25,7 +25,7 @@ pub fn draw(ui: &mut Ui) {
     let name = x.at.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
     ui.text(&name, rect(head.x, head.y, head.w, 24.0), 16.0, 600, c.text);
     let sub = match &x.stage {
-        Stage::Open(s) => format!("{} · {} · {}", kind(s.kind), plural(s.files, "file", "files"), bytes(s.size)),
+        Stage::Open(s) => format!("{} · {} · {}", kind(&s.kind), plural(s.files, "file", "files"), bytes(s.size)),
         _ => String::new(),
     };
     ui.text(&sub, rect(head.x, head.y + 24.0, head.w, 18.0), 12.0, 400, c.dim);
@@ -33,10 +33,31 @@ pub fn draw(ui: &mut Ui) {
         return ask(ui, a, again);
     }
     match &x.stage {
-        Stage::Reading => ui.center(said("Reading…", "Читаю…"), a, 13.0, 400, c.faint),
+        Stage::Reading => match crate::tool::comes() {
+            Some(part) => comes(ui, a, part),
+            None => ui.center(said("Reading…", "Читаю…"), a, 13.0, 400, c.faint),
+        },
+        Stage::Again(why) => {
+            let mut a = a.center(a.w, 136.0);
+            ui.empty(a.cut_top(88.0), g::STASH, said("It does not open yet", "Пока не открывается"), why);
+            let again = said("Try again", "Повторить");
+            let w = ui.p.measure(again, 13.0, 600) + 44.0;
+            ui.button(a.cut_bottom(36.0).center(w, 36.0), None, again, Kind::Primary, Act::ArchiveAgain);
+        }
         Stage::Failed(why) => ui.empty(a, g::STASH, said("It does not open", "Не открывается"), why),
         Stage::Open(s) => open(ui, a, s, &x.at),
     }
+}
+/// Only the first time.
+fn comes(ui: &mut Ui, a: Rect, part: f32) {
+    let c = ui.c;
+    let mut a = a.center(300.0, 118.0);
+    let r = a.cut_top(52.0);
+    ui.p.ring(r.cx(), r.cy(), 21.0, 4.0, part, c.accent, c.track);
+    ui.p.icon(g::DOWNLOAD, r, 16.0, c.dim);
+    a.cut_top(14.0);
+    ui.center(said("Fetching the archiver", "Загружаю архиватор"), a.cut_top(24.0), 14.0, 600, c.text);
+    ui.center(said("This happens once", "Это нужно один раз"), a.cut_top(20.0), 12.0, 400, c.faint);
 }
 fn ask(ui: &mut Ui, a: Rect, again: bool) {
     let c = ui.c;

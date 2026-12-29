@@ -108,7 +108,8 @@ fn find(path: &str) -> Found {
         "mp3" | "flac" | "wav" | "m4a" | "aac" | "ogg" | "opus" | "wma" | "aif" | "aiff" => {
             film::source(path).map_or_else(|_| other(), |s| Found::Sound(s, apps::preview(path, 256), files::song(path)))
         }
-        _ if is_archive(path) => smooth_pack::look(Path::new(path), None).map_or_else(|_| other(), Found::Shelf),
+        // Nobody waits for something to be fetched while they only glance at a file.
+        _ if is_archive(path) => crate::tool::there().and_then(|t| t.look(Path::new(path), None, &Default::default()).ok()).map_or_else(other, Found::Shelf),
         _ => match text(path) {
             Some((s, more)) => Found::Text(s, more),
             None => other(),
@@ -172,7 +173,13 @@ fn load(link: &Link, path: String) {
     thread("glance", move || {
         let size = std::fs::metadata(&path).map_or(0, |m| if m.is_file() { m.len() } else { 0 });
         let found = find(&path);
-        link.send(Msg::Glance(path, size, found));
+        // Without the archiver there is only the icon at first, and what is in it as soon as that has come.
+        let later = is_archive(&path) && crate::tool::there().is_none();
+        link.send(Msg::Glance(path.clone(), size, found));
+        if later && crate::tool::get(&link).is_ok() {
+            let found = find(&path);
+            link.send(Msg::Glance(path, size, found));
+        }
     });
 }
 
@@ -204,7 +211,9 @@ impl App {
         load(&self.link, path);
     }
     pub fn glanced(&mut self, path: String, size: u64, found: Found) {
-        if self.glance_next.as_deref() != Some(&path) {
+        // It is still being looked at, and only now there is something to show.
+        let late = self.glances() && self.glance_next.is_none() && matches!(found, Found::Shelf(_)) && self.st.glance.as_ref().is_some_and(|g| g.path == path);
+        if self.glance_next.as_deref() != Some(&path) && !late {
             // The next one has been asked for already.
             return;
         }
@@ -316,7 +325,8 @@ mod tests {
         assert!(matches!(find(&at.join(me).to_string_lossy()), Found::Text(s, false) if s.starts_with("//! A look")));
         assert!(matches!(find(&at.join("src").to_string_lossy()), Found::Folder(1, n, None) if n > 10));
         assert!(matches!(find(&at.join("res/smooth.ico").to_string_lossy()), Found::Picture(..)));
-        let rar = at.join("../pack/samples/plain.rar");
-        assert!(matches!(find(&rar.to_string_lossy()), Found::Shelf(c) if !c.entries.is_empty()));
+        // There is no archiver next to the tests: `crates/archiver/tests` sees to that part.
+        let rar = at.join("../archiver/samples/plain.rar");
+        assert!(rar.is_file() && matches!(find(&rar.to_string_lossy()), Found::Other(_)));
     }
 }

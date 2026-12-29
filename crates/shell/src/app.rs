@@ -1257,6 +1257,10 @@ impl App {
                 crate::update::clean();
                 if !self.run.trial && !self.run.hands_off {
                     util::thread("logon", crate::install::hasten);
+                    if self.st.cfg.general.updates {
+                        let link = self.link.clone();
+                        util::thread("archiver", move || crate::tool::renew(&link));
+                    }
                 }
             }
             Tick::Glance => self.glance_on(),
@@ -1923,6 +1927,7 @@ impl App {
             Msg::Selected(w, path) => self.selected(w, path),
             Msg::Glance(path, size, found) => self.glanced(path, size, found),
             Msg::Archive(d) => self.archive_done(d),
+            Msg::ToolComes => self.dirty |= topic::VIEW | topic::PILL,
             Msg::TakeOut(at, wanted, password, to) => self.unpack(at, wanted, password, to),
             Msg::Ended(name, r) => {
                 if r == smooth_platform::procs::Asked::Failed {

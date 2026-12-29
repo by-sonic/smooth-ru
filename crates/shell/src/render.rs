@@ -392,6 +392,19 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
+        "archive-comes" | "archive-again" => {
+            use crate::archives::{Archive, Stage};
+            let mut a = Archive::new(std::path::PathBuf::from(format!(r"C:\Users\Ada\Downloads\{}.rar", t("Holiday"))));
+            if name == "archive-comes" {
+                crate::tool::COMES.store(1 + 43, std::sync::atomic::Ordering::Relaxed);
+            } else {
+                a.stage = Stage::Again(
+                    crate::said("The archiver could not be fetched. The server name could not be resolved", "Не вышло загрузить архиватор. Не удаётся разрешить имя или адрес сервера").into(),
+                );
+            }
+            st.archive = Some(a);
+            What::Archive
+        }
         "archive" | "archive-folder" | "archive-password" | "archive-find" => {
             use crate::archives::{Archive, Shelf, Stage};
             let e = |path: &str, kb: u64| smooth_pack::Entry {

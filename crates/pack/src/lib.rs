@@ -1,29 +1,20 @@
-//! Archives: what is in them, getting it out and putting something in.
-//!
-//! ZIP (`zip`) and 7z (`seven`) are done here, on all cores. Disk images of a Mac (`image`) are too, because nobody else on Windows
-//! opens them. For the rest there is the library Windows itself uses for them (`library`): RAR, CAB, ISO, TAR in all its wrappings.
-mod apfs;
-mod hfs;
-mod image;
-mod library;
+//! Archives, as those see them who have the work done. Reading and making them is the business of `smooth-archiver`, a program of its own:
+//! files come from anywhere, and one that trips somebody up must not take the bar with it.
 pub mod names;
-mod out;
-mod rar;
-mod seven;
-mod zip;
+mod tool;
+pub mod wire;
 
-use std::io::{Read, Seek, SeekFrom};
+pub use tool::Tool;
+
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
 
-use out::Out;
-pub use out::{free, unused};
-
 /// One file or folder in an archive.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
-    /// With `/` between the folders, as it is written down there. Only `out` turns it into a place on this computer.
+    /// With `/` between the folders, as it is written down there. Only the archiver turns it into a place on this computer.
     pub path: String,
     pub size: u64,
     /// Seconds since 1970, in UTC.
@@ -35,7 +26,7 @@ pub struct Entry {
     pub link: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
     Zip,
     Seven,
@@ -43,7 +34,7 @@ pub enum Kind {
     /// A disk of a Mac.
     Image,
     /// By its name in the library of Windows.
-    Other(&'static str),
+    Other(String),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Contents {
@@ -52,7 +43,7 @@ pub struct Contents {
 }
 
 /// What can go wrong. The words for it are up to whoever shows it.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub enum Wrong {
     /// It needs a password, or another one than was given.
     Password {
@@ -68,7 +59,11 @@ pub enum Wrong {
     /// So many bytes are needed, so many are free.
     NoRoom(u64, u64),
     Stopped,
-    Io(std::io::Error),
+    Io(#[serde(with = "wire::io")] std::io::Error),
+    /// More files than anybody could be shown.
+    TooMany,
+    /// The archiver is not there or does not start.
+    NoTool(String),
 }
 impl From<std::io::Error> for Wrong {
     fn from(e: std::io::Error) -> Self {
@@ -85,9 +80,6 @@ impl std::fmt::Display for Wrong {
     }
 }
 pub type Result<T> = std::result::Result<T, Wrong>;
-fn damaged<T>(why: impl Into<String>) -> Result<T> {
-    Err(Wrong::Damaged(why.into()))
-}
 
 /// How far something is, and the wish to stop it. Shared between those who work and whoever watches.
 #[derive(Clone, Debug, Default)]
@@ -105,11 +97,12 @@ impl Job {
             (self.done.load(Relaxed) as f64 / total as f64).min(1.0) as f32
         }
     }
-    fn add(&self, n: u64) -> Result<()> {
+    pub fn add(&self, n: u64) -> Result<()> {
         self.done.fetch_add(n, Relaxed);
         self.go()
     }
-    fn go(&self) -> Result<()> {
+    /// An error once somebody wants it to stop.
+    pub fn go(&self) -> Result<()> {
         if self.stop.load(Relaxed) {
             Err(Wrong::Stopped)
         } else {
@@ -119,16 +112,17 @@ impl Job {
 }
 
 /// What came of getting things out.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Unpacked {
     /// The folder or the only file.
+    #[serde(with = "wire::place")]
     pub at: PathBuf,
     pub files: u64,
     /// Links and the like, which are left out.
     pub skipped: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Format {
     /// Opens everywhere.
     Zip,
@@ -143,119 +137,30 @@ impl Format {
         }
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Effort {
     Fast,
     Usual,
     Small,
 }
 
-fn workers() -> usize {
-    std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 32)
+/// A name nothing has yet: `a.txt`, `a (2).txt`.
+pub fn unused(folder: &Path, name: &str, file: bool) -> PathBuf {
+    let (stem, end) = match name.rfind('.').filter(|i| file && *i > 0) {
+        Some(i) => name.split_at(i),
+        None => (name, ""),
+    };
+    (1..).map(|n| folder.join(if n == 1 { name.to_string() } else { format!("{stem} ({n}){end}") })).find(|p| p.symlink_metadata().is_err()).unwrap()
 }
-
-enum Reader {
-    Zip,
-    Seven,
-    Rar,
-    Image,
-    Library,
+/// The hidden folder next to where everything will be in the end. What is not finished is in there, and only there. `process` is the
+/// archiver, so that its folders can be found when it is gone.
+pub fn room(to: &Path, process: u32, turn: u32) -> PathBuf {
+    to.join(format!("{}{turn}", room_of(process)))
 }
-fn reader(at: &Path) -> Result<Reader> {
-    let mut f = std::fs::File::open(at)?;
-    let mut b = [0u8; 8];
-    let n = f.read(&mut b)?;
-    if b[..n].starts_with(b"7z\xbc\xaf\x27\x1c") {
-        return Ok(Reader::Seven);
-    }
-    if b[..n].starts_with(b"Rar!\x1a\x07") {
-        return Ok(Reader::Rar);
-    }
-    f.seek(SeekFrom::Start(0))?;
-    // A program that unpacks itself has the archive at its end.
-    if b.starts_with(b"PK") || b.starts_with(b"MZ") && zip::is_one(&f) {
-        return Ok(Reader::Zip);
-    }
-    if b.starts_with(b"MZ") && rar::is_one(at) {
-        return Ok(Reader::Rar);
-    }
-    // A disc for both kinds of computers is better read as one for ours.
-    if !at.extension().is_some_and(|e| e.eq_ignore_ascii_case("iso")) && image::is_one(at) {
-        return Ok(Reader::Image);
-    }
-    Ok(Reader::Library)
+fn room_of(process: u32) -> String {
+    format!("~smooth-{process}-")
 }
-
-/// Files come from anywhere, and are read by many hands. One that trips somebody up counts as damaged and takes nothing else with it.
-fn safely<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|why| {
-        let text = why.downcast_ref::<String>().map(String::as_str).or(why.downcast_ref::<&str>().copied());
-        Err(Wrong::Damaged(text.unwrap_or("it could not be read").into()))
-    })
+/// A new archive until it is whole.
+pub fn part(to: &Path, format: Format) -> PathBuf {
+    to.with_extension(format!("{}.part", format.ending()))
 }
-
-/// What is in an archive.
-pub fn look(at: &Path, password: Option<&str>) -> Result<Contents> {
-    safely(|| look_in(at, password))
-}
-fn look_in(at: &Path, password: Option<&str>) -> Result<Contents> {
-    match reader(at)? {
-        Reader::Zip => zip::look(at).or_else(|e| if matches!(e, Wrong::Io(_)) { Err(e) } else { library::look(at, password) }),
-        Reader::Seven => seven::look(at, password),
-        Reader::Rar => rar::look(at, password),
-        Reader::Image => image::look(at),
-        Reader::Library => library::look(at, password),
-    }
-}
-
-/// Which entries are wanted, by their place in `Contents`. `None` is all of them.
-pub type Wanted<'a> = Option<&'a [usize]>;
-
-/// Get everything out, or only what is wanted, into a folder. Nothing that is there is written over: what comes out gets a name of its own.
-/// If it does not work out, nothing is left behind.
-pub fn unpack(at: &Path, password: Option<&str>, wanted: Wanted, to: &Path, job: &Job) -> Result<Unpacked> {
-    safely(|| unpack_to(at, password, wanted, to, job))
-}
-fn unpack_to(at: &Path, password: Option<&str>, wanted: Wanted, to: &Path, job: &Job) -> Result<Unpacked> {
-    let c = look_in(at, password)?;
-    let is_wanted = |i: usize| wanted.is_none_or(|w| w.contains(&i));
-    let need: u64 = c.entries.iter().enumerate().filter(|(i, _)| is_wanted(*i)).map(|(_, e)| e.size).fold(0, u64::saturating_add);
-    let free = out::free(to);
-    if free.is_some_and(|f| need > f) {
-        return Err(Wrong::NoRoom(need, free.unwrap_or(0)));
-    }
-    if password.is_none() && c.entries.iter().enumerate().any(|(i, e)| e.locked && is_wanted(i)) {
-        return Err(Wrong::Password { given: false });
-    }
-    let out = Arc::new(Out::new(to, at)?);
-    let all: Vec<bool> = (0..c.entries.len()).map(is_wanted).collect();
-    match c.kind {
-        Kind::Zip => zip::unpack(at, password, &all, &out, job)?,
-        Kind::Seven => seven::unpack(at, password, &c.entries, &all, &out, job)?,
-        Kind::Rar => rar::unpack(at, password, &c.entries, &all, &out, job)?,
-        Kind::Image => image::unpack(at, &all, &out, job)?,
-        Kind::Other(_) => library::unpack(at, password, &c.entries.iter().zip(all).collect::<Vec<_>>(), &out, job)?,
-    }
-    job.go()?;
-    out.settle(&names::stem(at))
-}
-
-/// Put files and folders into a new archive. Its name has to be free.
-pub fn pack(what: &[PathBuf], to: &Path, format: Format, effort: Effort, password: Option<&str>, job: &Job) -> Result<()> {
-    let list = out::gather(what)?;
-    job.total.store(list.iter().map(|s| s.size).sum(), Relaxed);
-    let part = to.with_extension(format!("{}.part", format.ending()));
-    let done = safely(|| match (format, password) {
-        (Format::Zip, None) => zip::pack(&list, &part, effort, job),
-        (Format::Zip, Some(p)) => library::pack_zip(&list, &part, effort, p, job),
-        (Format::Seven, p) => seven::pack(&list, &part, effort, p, job),
-    });
-    let done = done.and_then(|_| job.go()).and_then(|_| if to.exists() { Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).into()) } else { Ok(std::fs::rename(&part, to)?) });
-    if done.is_err() {
-        let _ = std::fs::remove_file(&part);
-    }
-    done
-}
-
-#[cfg(test)]
-mod tests;

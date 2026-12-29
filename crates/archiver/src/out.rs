@@ -1,5 +1,5 @@
 //! Files on this computer: those that come out of an archive and those that go into one.
-use crate::{damaged, names, Job, Result, Unpacked, Wrong};
+use crate::{damaged, names, room, unused, Job, Result, Unpacked, Wrong};
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{ErrorKind, Write};
@@ -24,15 +24,6 @@ pub fn free(at: &Path) -> Option<u64> {
     unsafe { GetDiskFreeSpaceExW(&HSTRING::from(there), Some(&mut n), None, None) }.ok().map(|_| n)
 }
 
-/// A name nothing has yet: `a.txt`, `a (2).txt`.
-pub fn unused(folder: &Path, name: &str, file: bool) -> PathBuf {
-    let (stem, end) = match name.rfind('.').filter(|i| file && *i > 0) {
-        Some(i) => name.split_at(i),
-        None => (name, ""),
-    };
-    (1..).map(|n| folder.join(if n == 1 { name.to_string() } else { format!("{stem} ({n}){end}") })).find(|p| p.symlink_metadata().is_err()).unwrap()
-}
-
 /// Where everything goes that comes out: a folder of its own next to where it will be in the end. So nothing half done is ever in
 /// the way, and stopping leaves nothing behind.
 pub struct Out {
@@ -54,7 +45,7 @@ impl Out {
     pub fn new(to: &Path, archive: &Path) -> Result<Out> {
         static TURN: AtomicU32 = AtomicU32::new(0);
         std::fs::create_dir_all(to)?;
-        let room = to.join(format!("~smooth-{}-{}", std::process::id(), TURN.fetch_add(1, Relaxed)));
+        let room = room(to, std::process::id(), TURN.fetch_add(1, Relaxed));
         std::fs::create_dir(&room)?;
         unsafe {
             let _ = SetFileAttributesW(&HSTRING::from(&*room), FILE_ATTRIBUTE_HIDDEN);

@@ -343,6 +343,8 @@ pub enum Act {
     FilmToggle,
     /// Go to a folder in the archive that is open.
     ArchiveFolder(String),
+    /// Open the same one once more.
+    ArchiveAgain,
     /// Open one of its files without getting out the rest.
     PeekInto(usize),
     /// Get something out of it, or everything. `true`: ask where to.

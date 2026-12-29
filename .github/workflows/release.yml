@@ -14,8 +14,8 @@ jobs:
     strategy:
       matrix:
         include:
-          - { os: windows-latest, file: smooth.exe }
-          - { os: windows-11-arm, file: smooth-arm64.exe }
+          - { os: windows-latest, file: smooth.exe, archiver: smooth-archiver.exe }
+          - { os: windows-11-arm, file: smooth-arm64.exe, archiver: smooth-archiver-arm64.exe }
     runs-on: ${{ matrix.os }}
     # Nobody waits for a version because the one for ARM64 did not work out.
     continue-on-error: ${{ matrix.file != 'smooth.exe' }}
@@ -36,14 +36,24 @@ jobs:
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
+      # The program fetches its archiver from this release when the first archive is opened, and takes only the one it was built with.
+      - run: cargo build --release --locked -p smooth-archiver
+      - name: The program gets to know its archiver
+        run: |
+          a=target/release/smooth-archiver.exe
+          echo "SMOOTH_ARCHIVER=$(sha256sum "$a" | cut -c1-64):$(stat -c %s "$a")" >> "$GITHUB_ENV"
       - run: cargo build --release --locked -p smooth-shell
+      - run: grep -aq "$SMOOTH_ARCHIVER" target/release/smooth.exe
       - name: It says what it should
         run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth RU ${TAG#v}"
       - name: It starts on a fresh Windows, without the Visual C++ runtime
-        run: "! grep -aqi vcruntime140 target/release/smooth.exe"
-      - run: mkdir out && cp target/release/smooth.exe "out/$FILE" && cd out && sha256sum -t "$FILE" > "$FILE.sha256"
+        run: "! grep -aqi vcruntime140 target/release/smooth.exe target/release/smooth-archiver.exe"
+      - run: |
+          mkdir out && cp target/release/smooth.exe "out/$FILE" && cp target/release/smooth-archiver.exe "out/$ARCHIVER"
+          cd out && sha256sum -t "$FILE" "$ARCHIVER" > "$FILE.sha256"
         env:
           FILE: ${{ matrix.file }}
+          ARCHIVER: ${{ matrix.archiver }}
       - if: matrix.file == 'smooth.exe'
         run: cp notes.md out
       - uses: actions/upload-artifact@v4

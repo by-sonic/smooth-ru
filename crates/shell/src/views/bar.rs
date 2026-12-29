@@ -247,7 +247,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
             },
             Pill::Hint => (st.hint.as_ref().map(|h| format!("{} {}", h.what, h.how).trim().into())?, Act::Toggle(What::Home)),
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
-            Pill::Work => (st.works.first().map(|w| pair(w.said(), format!("{}, {}", w.name, percent(w.job.part()))))?, Act::Toggle(What::Home)),
+            Pill::Work => (st.works.first().map(|w| pair(w.said(), format!("{}, {}", w.name, percent(w.part()))))?, Act::Toggle(What::Home)),
             Pill::Code => (pair(tr("Copy"), &st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(if st.cfg.pill.player { What::Player } else { What::Home })),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
@@ -1361,7 +1361,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         }
         Pill::Work => {
             let Some(w) = st.works.first() else { return };
-            let part = w.job.part();
+            let part = w.part();
             f.gap(10.0);
             f.add(28.0, |ui, r| {
                 ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, part, c.accent, c.track);
@@ -1587,7 +1587,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
         }
         Pill::Work => {
             let Some(w) = st.works.first() else { return };
-            let part = w.job.part();
+            let part = w.part();
             f.gap(9.0);
             f.add(28.0, |ui, r| {
                 ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, part, c.accent, c.track);

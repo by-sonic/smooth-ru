@@ -1,5 +1,5 @@
-//! Archives: opening them, getting things out and making new ones. The work itself is in `smooth-pack`, on threads of its own; the pill
-//! says how far it is.
+//! Archives: opening them, getting things out and making new ones. The work itself is done by the archiver, a process of its own (`tool.rs`
+//! knows where it is); the pill says how far it is.
 use crate::app::{App, Tick};
 use crate::jobs::{Link, Msg};
 use crate::said;
@@ -28,10 +28,19 @@ pub struct Archive {
     password: Option<String>,
     /// What is to be done once it is known.
     then: Then,
+    /// Reading it, which is over when nobody looks at it any more.
+    job: Job,
+}
+impl Drop for Archive {
+    fn drop(&mut self) {
+        self.job.stop.store(true, Relaxed);
+    }
 }
 pub enum Stage {
     Reading,
     Failed(String),
+    /// The archive is not to blame, so it may go well the next time.
+    Again(String),
     Open(Shelf),
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -146,7 +155,7 @@ impl Making {
 
 impl Archive {
     pub fn new(at: PathBuf) -> Archive {
-        Archive { at, stage: Stage::Reading, ask: None, password: None, then: Then::Look }
+        Archive { at, stage: Stage::Reading, ask: None, password: None, then: Then::Look, job: Job::default() }
     }
 }
 
@@ -161,8 +170,14 @@ pub struct Work {
     pub again: Option<(PathBuf, Then)>,
 }
 impl Work {
+    /// How far it is, or how far what it waits for is.
+    pub fn part(&self) -> f32 {
+        crate::tool::comes().unwrap_or_else(|| self.job.part())
+    }
     pub fn said(&self) -> &'static str {
-        if self.packs {
+        if crate::tool::comes().is_some() {
+            said("Fetching the archiver", "Загружаю архиватор")
+        } else if self.packs {
             said("Compressing", "Сжимаю")
         } else {
             said("Extracting", "Распаковываю")
@@ -191,6 +206,11 @@ fn words(w: &Wrong) -> String {
         Wrong::Missing(n) => said("Part {} is missing", "Не хватает части {}").replace("{}", &n.to_string()),
         Wrong::Stopped => said("Stopped", "Остановлено").into(),
         Wrong::Io(e) => e.to_string(),
+        Wrong::TooMany => {
+            said("There are too many files in it to show them. The menu of Explorer still extracts it", "В нём слишком много файлов, чтобы их показать. Распаковать его можно из меню Проводника")
+                .into()
+        }
+        Wrong::NoTool(why) => format!("{} {why}", said("The archiver could not be fetched.", "Не вышло загрузить архиватор.")),
     }
 }
 fn shown(at: &Path) -> String {
@@ -204,10 +224,10 @@ pub fn tidy_up() {
     thread("tidy", || drop(std::fs::remove_dir_all(peeks())));
 }
 
-fn look(link: &Link, at: PathBuf, password: Option<String>) {
+fn look(link: &Link, at: PathBuf, password: Option<String>, job: Job) {
     let link = link.clone();
     thread("archive", move || {
-        let c = smooth_pack::look(&at, password.as_deref());
+        let c = crate::tool::get(&link).and_then(|t| t.look(&at, password.as_deref(), &job));
         link.send(Msg::Archive(Done::Looked(at, c)));
     });
 }
@@ -238,10 +258,11 @@ impl App {
         }
     }
     pub fn open_archive(&mut self, at: PathBuf) {
-        self.st.archive = Some(Archive::new(at.clone()));
+        let a = Archive::new(at.clone());
+        look(&self.link, at, None, a.job.clone());
+        self.st.archive = Some(a);
         self.st.drafts.insert(Field::Archive, TextBox::default());
         self.forget_secret();
-        look(&self.link, at, None);
         self.open(What::Archive, None, None);
         self.dirty |= topic::VIEW;
     }
@@ -287,7 +308,7 @@ impl App {
         let (id, job) = self.work(&at, Some(Then::Unpack(wanted.clone(), to.clone())));
         let link = self.link.clone();
         thread("unpack", move || {
-            let r = smooth_pack::unpack(&at, password.as_deref(), wanted.as_deref(), &to, &job);
+            let r = crate::tool::get(&link).and_then(|t| t.unpack(&at, password.as_deref(), wanted.as_deref(), &to, &job));
             link.send(Msg::Archive(Done::Unpacked(id, at, r)));
         });
     }
@@ -297,7 +318,7 @@ impl App {
         let (at, password, link) = (a.at.clone(), a.password.clone(), self.link.clone());
         let (id, job) = self.work(&at, Some(Then::Peek(entry)));
         thread("peek", move || {
-            let r = smooth_pack::unpack(&at, password.as_deref(), Some(&[entry]), &peeks().join(id.to_string()), &job);
+            let r = crate::tool::get(&link).and_then(|t| t.unpack(&at, password.as_deref(), Some(&[entry]), &peeks().join(id.to_string()), &job));
             link.send(Msg::Archive(Done::Peeked(id, at, r)));
         });
     }
@@ -315,6 +336,11 @@ impl App {
         if let Some(w) = self.st.works.iter().find(|w| w.id == id) {
             w.job.stop.store(true, Relaxed);
         }
+        // It has not begun yet, and never will. What is being fetched is for the next one.
+        if crate::tool::comes().is_some() {
+            self.st.works.retain(|w| w.id != id);
+            self.dirty |= topic::PILL;
+        }
     }
     /// The password somebody has typed for the open archive.
     pub fn unlock(&mut self) {
@@ -322,12 +348,12 @@ impl App {
         let Some(a) = self.st.archive.as_mut().filter(|_| !p.is_empty()) else { return };
         a.ask = None;
         a.password = Some(p.clone());
-        let (at, then) = (a.at.clone(), a.then.clone());
+        let (at, then, job) = (a.at.clone(), a.then.clone(), a.job.clone());
         self.forget_secret();
         self.set_field(None);
         self.dirty |= topic::VIEW;
         match then {
-            Then::Look => look(&self.link, at, Some(p)),
+            Then::Look => look(&self.link, at, Some(p), job),
             Then::Unpack(wanted, to) => self.unpack(at, wanted, Some(p), to),
             Then::Peek(i) => self.peek_into(i),
         }
@@ -363,7 +389,7 @@ impl App {
         let (id, job) = self.work(&to, None);
         let link = self.link.clone();
         thread("pack", move || {
-            let r = smooth_pack::pack(&m.what, &to, m.format, m.effort, secret.as_deref(), &job);
+            let r = crate::tool::get(&link).and_then(|t| t.pack(&m.what, &to, m.format, m.effort, secret.as_deref(), &job));
             let r = r.map(|_| to.metadata().map_or(0, |m| m.len()));
             link.send(Msg::Archive(Done::Packed(id, to, r)));
         });
@@ -383,6 +409,9 @@ impl App {
                 match r {
                     Ok(c) => a.stage = Stage::Open(Shelf::new(c)),
                     Err(Wrong::Password { given }) => a.ask = Some(given),
+                    // Another one is being looked at by now.
+                    Err(Wrong::Stopped) => return,
+                    Err(e @ Wrong::NoTool(_)) => a.stage = Stage::Again(words(&e)),
                     Err(e) => a.stage = Stage::Failed(words(&e)),
                 }
                 self.ask_secret();
@@ -445,13 +474,13 @@ impl App {
 }
 
 /// What an archive is called next to its name.
-pub fn kind(k: Kind) -> &'static str {
+pub fn kind(k: &Kind) -> &str {
     match k {
         Kind::Zip => "ZIP",
         Kind::Seven => "7z",
         Kind::Rar => "RAR",
         Kind::Image => "DMG",
-        Kind::Other("") => said("Archive", "Архив"),
+        Kind::Other(k) if k.is_empty() => said("Archive", "Архив"),
         Kind::Other(k) => k,
     }
 }

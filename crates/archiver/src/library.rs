@@ -264,7 +264,7 @@ pub fn look(at: &Path, password: Option<&str>) -> Result<Contents> {
         // The folder everything is in keeps an empty name.
         e.path = if path == "." { String::new() } else { path.into() };
     }
-    Ok(Contents { kind: Kind::Other(o.called()), entries })
+    Ok(Contents { kind: Kind::Other(o.called().into()), entries })
 }
 
 /// `all` is what `look` has found, in the same order, and whether it is wanted.

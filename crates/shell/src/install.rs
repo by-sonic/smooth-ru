@@ -136,6 +136,7 @@ pub fn install() -> Done {
             return Err(e);
         }
     }
+    crate::tool::bring_along();
     let path = to.to_string_lossy();
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
@@ -209,6 +210,7 @@ pub fn uninstall() -> Done {
     hasten();
     crate::associations::forget();
     crate::desk::forget();
+    crate::tool::forget();
     let _ = std::fs::remove_file(shortcut());
     crate::update::clean_beside(&to);
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);

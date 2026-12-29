@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.13.0"
+version = "0.14.0"
 edition = "2021"
 rust-version = "1.93"
 license = "GPL-3.0-only"
@@ -67,7 +67,7 @@ features = [
 lto = "fat"
 codegen-units = 1
 opt-level = "z"
-# See `panicked` in `shell/main.rs`: a broken archive must not end the bar.
+# See `panicked` in `shell/main.rs`: a picture or a code that trips somebody up must not end the bar. The archiver counts on it too.
 panic = "unwind"
 strip = true
 

@@ -277,6 +277,11 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::ArchiveFolder(to) => self.archive_folder(to),
+            Act::ArchiveAgain => {
+                if let Some(at) = self.st.archive.as_ref().map(|a| a.at.clone()) {
+                    self.open_archive(at);
+                }
+            }
             Act::PeekInto(i) => self.peek_into(i),
             Act::TakeOut(row, ask) => self.extract(row, ask),
             Act::OpenArchive(p) => self.open_archive(p.into()),

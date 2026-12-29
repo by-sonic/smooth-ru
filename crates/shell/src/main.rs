@@ -25,6 +25,7 @@ mod start;
 mod state;
 mod surface;
 mod take;
+mod tool;
 mod ui;
 mod uia;
 mod update;
