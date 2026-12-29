@@ -175,7 +175,8 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
     let (shell, content) = match w {
         What::Island(I::Pill) => (
             match st.pill(monitor) {
-                Pill::Media => format!("m{}", st.track.as_ref().map_or("", |t| t.title.as_str())),
+                // A call writes its title anew all the time. It is still the same call, so the page stays.
+                Pill::Media => st.track.as_ref().map_or(String::new(), |t| if t.duration > 0.0 { format!("m{}", t.title) } else { format!("l{}{}", t.app, st.live.part) }),
                 Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
                 Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
                 Pill::Hint => st.hint.as_ref().map_or(String::new(), |h| format!("h{}{}", h.what, h.how)),
@@ -364,5 +365,23 @@ mod tests {
         assert_eq!((change(&plain, &words), change(&words, &pill(&st, 1))), (Change::Content, Change::Content));
         st.track.as_mut().unwrap().position = 1.5;
         assert_eq!(change(&words, &pill(&st, 2)), Change::InPlace);
+        // A call that counts its seconds is painted in place; what comes after it is not.
+        (st.keys, st.lyrics) = (None, None);
+        let play = |st: &mut State, app: &str, title: &str, duration| {
+            let next = smooth_platform::media::Track { title: title.into(), duration, ..crate::state::tests::track(app, true) };
+            st.another_song(Some(&next));
+            st.track = Some(next);
+            pill(st, 1)
+        };
+        let mut was = play(&mut st, "browser", "Call 0:00", 0.0);
+        for s in 1..60 {
+            let now = play(&mut st, "browser", &format!("Call 0:{s:02}"), 0.0);
+            assert_eq!(change(&was, &now), Change::InPlace, "{s}");
+            was = now;
+        }
+        let song = play(&mut st, "browser", "Song", 180.0);
+        assert_eq!(change(&was, &song), Change::Page);
+        assert_eq!(change(&song, &play(&mut st, "browser", "Next song", 180.0)), Change::Page);
+        assert_eq!(change(&song, &play(&mut st, "radio", "Song", 0.0)), Change::Page);
     }
 }

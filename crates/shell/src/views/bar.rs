@@ -1199,7 +1199,7 @@ fn song(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
     let full = ui.p.measure(&t.title, 13.0, 600);
     let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
     let style = Ui::style(13.0, 600, c.text, Align::Left);
-    if full > r.w && st.cfg.look.marquee && st.moves() && !st.saving() {
+    if full > r.w && st.cfg.look.marquee && st.moves() && !st.saving() && !st.live.restless {
         ui.out.marquee = Some((title, t.title.clone(), style));
     } else {
         ui.p.text(&t.title, title, style);
@@ -1313,7 +1313,9 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = w.clamp(60.0, 210.0);
+            // Seconds that count up are not always equally wide. The pill is not to breathe with them.
+            let even = if t.duration > 0.0 { w } else { (w / 20.0).ceil() * 20.0 };
+            let shown = even.clamp(60.0, 210.0);
             let Some(keys) = st.keys.filter(|k| k.monitor == ctx.monitor && st.cfg.pill.keys) else {
                 if singing(st) {
                     f.add(LYRIC.min(ctx.w * 0.16), |ui, r| sung(ui, st, t, r));

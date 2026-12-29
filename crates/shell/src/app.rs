@@ -377,6 +377,10 @@ pub struct App {
     early: bool,
     rooms: taskbar::Rooms,
     visible: bool,
+    /// Screens came or went while nobody could see any.
+    missed: bool,
+    /// How many of `WAKES` are still to come.
+    wakes: usize,
     /// How often the computer was measured since the numbers came into view.
     looks: u32,
     /// The player whose sound moves the bars.
@@ -589,6 +593,8 @@ impl App {
             early: false,
             rooms: taskbar::Rooms::now(),
             visible: true,
+            missed: false,
+            wakes: 0,
             looks: 0,
             listening: None,
             mixing: false,
@@ -637,7 +643,7 @@ impl App {
         crate::clips::sweep(&a.st.stash);
         a.look();
         a.windows();
-        a.build()?;
+        a.build(false)?;
         a.places_before();
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
@@ -992,6 +998,10 @@ impl App {
                 self.look_at_keyboard();
                 self.screen_time();
                 self.paper();
+                // Whoever types can see something, even if nobody has said that the screen is on.
+                if self.missed && util::idle_seconds() < 50 {
+                    self.event(Ev::Visible(true));
+                }
                 self.expire_clips();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
@@ -1246,7 +1256,14 @@ impl App {
                 self.reserve();
                 self.look_around();
             }
+            // While they are off, screens leave one by one, and Windows puts one in their place that nobody has. Following
+            // that would take everything down and put it up again several times until they are back.
+            Tick::Display if !self.visible && !util::remote() => self.missed = true,
             Tick::Display => {
+                if let Some(n) = self.wakes.checked_sub(1) {
+                    self.wakes = n;
+                    self.after(Tick::Display, WAKES[WAKES.len() - 1 - n]);
+                }
                 self.rebuild();
                 self.places_new_screens();
             }
@@ -1383,7 +1400,13 @@ impl App {
                 self.look_at_keyboard();
                 self.dirty |= topic::CLOCK;
                 if on {
-                    self.after(Tick::Display, 1500);
+                    // At once, for whoever is waiting. And again, as some screens take their time.
+                    self.wakes = WAKES.len();
+                    if std::mem::take(&mut self.missed) {
+                        // Windows may have moved the icons on the desktop meanwhile.
+                        self.screens_were = Default::default();
+                    }
+                    self.after(Tick::Display, 0);
                     self.after(Tick::Look, 0);
                     if self.st.cfg.alerts.any_agents() {
                         self.after(Tick::Agents, 0);
@@ -1677,7 +1700,8 @@ impl App {
             None => st.cover = None,
         }
         // Whoever points at the pill sees the song, and it is not to jump under the pointer.
-        if let Some(d) = st.song_news(t.as_ref()).filter(|_| st.keys.is_none()) {
+        let another = st.another_song(t.as_ref());
+        if let Some(d) = st.song_news(t.as_ref()).filter(|_| another && st.keys.is_none()) {
             st.song_until = Some(Instant::now() + d);
             for s in &self.screens {
                 s.land(Island::Pill, self.motion);
@@ -2252,14 +2276,22 @@ impl App {
     fn with_bar(&self, c: &Config) -> Vec<usize> {
         c.bar.bars(&self.st.displays.iter().map(|d| d.key.as_str()).collect::<Vec<_>>())
     }
-    fn build(&mut self) -> Result<()> {
-        self.screens.clear();
+    fn build(&mut self, keep: bool) -> Result<()> {
+        let mut old = std::mem::take(&mut self.screens);
+        if !keep {
+            old.clear();
+        }
         // A game that changes the resolution brings us here while it has the screen.
         let full = wins::fullscreen(wins::foreground());
         for m in self.monitors() {
             let game = self.game && taken(full.as_slice(), m.id);
-            self.screens.push(Overlay::new(&self.gfx, &self.st, &m, full == Some(m.id), game)?);
+            let same = old.iter().position(|s| s.m == m).map(|n| old.remove(n));
+            self.screens.push(match same {
+                Some(s) => s,
+                None => Overlay::new(&self.gfx, &self.st, &m, full == Some(m.id), game)?,
+            });
         }
+        drop(old);
         for s in &self.screens {
             crate::drop::accept(s.input);
         }
@@ -2301,11 +2333,12 @@ impl App {
             }
             return;
         }
-        self.start_over();
+        self.start_over(true);
         // The screens may still be waking up.
         self.after(Tick::Display, 2000);
     }
-    pub fn start_over(&mut self) {
+    /// `keep`: only screens have changed, so what is on the others may stay.
+    pub fn start_over(&mut self, keep: bool) {
         self.end_peek();
         (self.shown, self.hover, self.edge, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None, None);
         self.st.keys = None;
@@ -2314,8 +2347,12 @@ impl App {
         self.st.start_folder = None;
         self.cancel(Tick::StartGroup);
         self.st.tray_drag = None;
-        self.gfx.recover();
-        if self.build().is_ok() {
+        if self.gfx.recover() {
+            for s in &mut self.screens {
+                s.recover_thumbs();
+            }
+        }
+        if self.build(keep).is_ok() {
             if self.failed >= GIVE_BACK {
                 self.take_over();
             } else {
@@ -3839,7 +3876,7 @@ impl App {
         }
         if was.general.size != now.general.size || was.bar.edge != now.bar.edge || self.with_bar(&was) != self.with_bar(&now) {
             let open = self.shown.panel.clone();
-            self.start_over();
+            self.start_over(false);
             // Stay in the settings while trying things out.
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
@@ -4062,6 +4099,9 @@ impl App {
         self.before
     }
 }
+
+/// When to see again which screens there are after they went on, each after the one before.
+const WAKES: [u64; 4] = [700, 1300, 2500, 5000];
 
 /// Whether Smooth should step aside for a game.
 /// While already stepped aside, keep hands off as long as a native Windows shell overlay (Start

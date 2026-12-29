@@ -869,8 +869,10 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
-    /// The app whose volume the pill shows, and how loud it is, if it is not that of everything.
+    /// How loud the app is over whose icon the wheel turns; `None` when it plays nothing.
     pub louder: Option<f32>,
+    /// Tells a call that counts its seconds from the next thing that plays.
+    pub live: smooth_core::live::Live,
     /// A new song, or one that was stopped or went on, is shown until then.
     pub song_until: Option<Instant>,
     /// Until then the pill of an upright bar lies down for what has begun, see `pill_news`.
@@ -1097,6 +1099,7 @@ impl State {
             shot: None,
             volume_until: None,
             louder: None,
+            live: Default::default(),
             song_until: None,
             told_until: None,
             no_place: Cell::new(None),
@@ -1553,6 +1556,16 @@ impl State {
         let Some(now) = &self.track else { return false };
         let Some(next) = next else { return true };
         !open && now.playing && !next.playing && now.app == next.app && (self.next_event().is_some() || !self.busy_agents().is_empty())
+    }
+    /// Before the next one takes the place of what plays: whether it is something else, and not the same with a new title.
+    pub fn another_song(&mut self, next: Option<&os::media::Track>) -> bool {
+        let Some(is) = next else { return true };
+        let Some(was) = &self.track else { return self.live.title(false, Instant::now()) };
+        if (&was.title, &was.artist, &was.app) == (&is.title, &is.artist, &is.app) {
+            return true;
+        }
+        let on = was.app == is.app && was.duration <= 0.0 && is.duration <= 0.0;
+        self.live.title(on, Instant::now())
     }
     /// How long the pill shows what has become of the music, if that is news.
     pub fn song_news(&self, next: Option<&os::media::Track>) -> Option<Duration> {
