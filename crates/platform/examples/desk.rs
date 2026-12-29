@@ -1,5 +1,5 @@
-//! Pictures of the desktop, to look at. `cargo run --release -p smooth-platform --example desk -- papers C:\out 1280 720`
-use smooth_core::art::{self, Art, Paper};
+//! Pictures of the desktop, to look at. `cargo run --release -p smooth-platform --example desk -- folders C:\out`
+use smooth_core::art::{self, Art};
 use smooth_core::color::Color;
 use smooth_platform::image::{save_png, Pixels};
 use smooth_platform::*;
@@ -15,17 +15,6 @@ fn main() {
     let dir = Path::new(&a[1]);
     std::fs::create_dir_all(dir).unwrap();
     match a[0].as_str() {
-        "papers" => {
-            let (w, h) = (a[2].parse().unwrap(), a[3].parse().unwrap());
-            for p in Paper::ALL.into_iter().filter(|p| a.len() < 5 || a[4..].iter().any(|x| x == p.id())) {
-                for dark in [false, true] {
-                    let t = std::time::Instant::now();
-                    let art = art::paper(p, dark, w, h);
-                    println!("{} {dark} {:?}", p.id(), t.elapsed());
-                    save(dir, &format!("{}-{}.png", p.id(), if dark { "dark" } else { "light" }), art);
-                }
-            }
-        }
         // Every file in a folder.
         "tiles" => {
             for (n, f) in std::fs::read_dir(&a[2]).unwrap().flatten().enumerate() {

@@ -11,7 +11,7 @@ use smooth_core::config::Shade;
 use smooth_core::desk::{hex, unhex, Grid, Kind, Look, Note, Notes, Wall};
 use smooth_core::i18n::tr;
 use smooth_core::store;
-use smooth_platform::image::{self, Pixels};
+use smooth_platform::image::Pixels;
 use smooth_platform::util::{self, thread};
 use smooth_platform::{desktop, wallpaper, wins};
 use std::collections::BTreeMap;
@@ -92,11 +92,20 @@ fn fresh(path: &str) -> String {
 struct Work {
     at: Place,
     notes: Notes,
+    /// The icon of an address was changed, which Explorer does not notice by itself.
+    unseen: bool,
+}
+impl Drop for Work {
+    fn drop(&mut self) {
+        if self.unseen {
+            desktop::tell_all();
+        }
+    }
 }
 impl Work {
     fn new(at: Place) -> Work {
         let notes = store::load(&at.notes());
-        Work { at, notes }
+        Work { at, notes, unseen: false }
     }
     fn save(&self) -> std::io::Result<()> {
         store::save(&self.at.notes(), &self.notes)
@@ -168,6 +177,7 @@ impl Work {
             self.save()?;
             return Err(e);
         }
+        self.unseen |= kind == Kind::Url;
         let after = std::fs::read(desktop::holder(path, kind)).map(|b| print(&b)).unwrap_or_default();
         if let Some(n) = self.notes.icons.last_mut() {
             n.after = after;
@@ -187,6 +197,7 @@ impl Work {
                 desktop::give(path, n.kind, (!n.icon.is_empty()).then_some((&n.icon, n.index)))?;
             }
         }
+        self.unseen |= n.kind == Kind::Url;
         self.notes.icons.remove(i);
         self.forget(&n);
         Ok(self.save()?)
@@ -345,16 +356,7 @@ pub fn picture(key: &str) -> Option<Pixels> {
     if let Some(l) = key.strip_prefix(FOLDER) {
         return Some(glass(Look::parse(l)?).into());
     }
-    let p = Paper::find(key.strip_prefix(PAPER)?)?;
-    let (w, h) = (360, 202);
-    let (mut day, night) = (art::paper(p, false, w, h), art::paper(p, true, w, h));
-    for y in 0..h {
-        // The evening begins along a slanted line.
-        let from = (w * 11 / 20 + (h - y) / 4).saturating_sub(h / 8).min(w);
-        let line = ((y * w + from) * 4) as usize..((y + 1) * w * 4) as usize;
-        day.bgra[line.clone()].copy_from_slice(&night.bgra[line]);
-    }
-    Some(day.into())
+    crate::papers::preview(Paper::find(key.strip_prefix(PAPER)?)?)
 }
 
 // The size of the icons.
@@ -473,7 +475,7 @@ impl App {
             }
             DeskAct::Paper(p) => {
                 self.set(|c| c.desktop.paper = p.map_or(String::new(), |p| p.id().into()));
-                (self.st.desk.hung, self.st.desk.chosen) = (None, true);
+                (self.st.desk.hung, self.st.desk.chosen, self.st.desk.again) = (None, true, 0);
                 match p {
                     Some(_) => self.paper(),
                     None => self.take_down(),
@@ -649,21 +651,40 @@ impl App {
         if self.st.desk.hung == Some((p, dark)) {
             return;
         }
-        let first = self.st.desk.hung.is_none();
-        self.st.desk.hung = Some((p, dark));
-        // As fine as the largest screen.
-        let (w, h) = util::monitors().iter().map(|m| (m.w, m.h)).max_by_key(|s| s.0 * s.1).unwrap_or((1920, 1080));
         let chosen = std::mem::take(&mut self.st.desk.chosen);
+        if !chosen && util::now() < self.st.desk.again {
+            return;
+        }
+        self.st.desk.hung = Some((p, dark));
         let link = self.link.clone();
         thread("paper", move || {
             // Somebody has chosen another one since, in the settings of Windows.
             if !chosen && Work::new(Place::ours()).notes.wall.is_some() && !hangs(&Place::ours()) {
                 return link.send(Msg::PaperGone);
             }
-            if hang(&Place::ours(), p, dark, w.max(1) as u32, h.max(1) as u32).is_none() && first {
-                link.send(Msg::Trouble(tr("Wallpaper").into(), tr("That did not work").into()));
+            let r = hang(&Place::ours(), p, dark, &link);
+            let there = r.is_ok();
+            link.send(Msg::PaperHangs(r));
+            // The other half as well: in the evening there may be no connection.
+            if there {
+                let _ = crate::papers::get(&Place::ours().papers(), p, !dark, &link);
+                link.send(Msg::PaperHangs(Ok(())));
             }
         });
+    }
+    pub fn paper_hangs(&mut self, r: Result<(), String>) {
+        self.st.desk.comes = None;
+        if let Err(why) = r {
+            // The one before it stays. In a while there may be a connection.
+            let told = self.st.desk.again > 0;
+            (self.st.desk.hung, self.st.desk.again) = (None, util::now() + 900);
+            if !told {
+                self.say(said("The wallpaper could not be fetched", "Обои не скачались"), &why);
+            }
+        } else {
+            self.st.desk.again = 0;
+        }
+        self.dirty |= topic::VIEW;
     }
     /// The wallpaper has changed. Was it us?
     pub fn paper_changed(&mut self) {
@@ -720,7 +741,7 @@ fn is_evening(local: i64) -> bool {
 }
 /// Is it still the wallpaper that was chosen here?
 fn hangs(at: &Place) -> bool {
-    let own = Work::new(Place(at.0.clone())).notes.wall.map_or(String::new(), |w| w.own);
+    let own = Work::new(Place(at.0.clone())).notes.wall.as_ref().map_or(String::new(), |w| w.own.clone());
     matches!(wallpaper::current(0, 0), wallpaper::Picture::File(f) if Path::new(&f).starts_with(at.papers()) || !own.is_empty() && f.eq_ignore_ascii_case(&own))
 }
 /// Hang up a picture of the user's.
@@ -731,29 +752,19 @@ fn hang_own(at: Place, path: &str) -> bool {
     work.notes.wall = Some(Wall { own: path.into(), ..was });
     work.save().is_ok() && wallpaper::fill(path)
 }
-fn hang(at: &Place, p: Paper, dark: bool, w: u32, h: u32) -> Option<()> {
+fn hang(at: &Place, p: Paper, dark: bool, link: &Link) -> Result<(), String> {
+    // Before anybody else has to wait: this can take a while.
+    let file = crate::papers::get(&at.papers(), p, dark, link)?;
     let _one = alone();
-    let file = at.papers().join(format!("{}-{}-{w}x{h}.png", p.id(), if dark { "evening" } else { "day" }));
-    if !file.is_file() {
-        std::fs::create_dir_all(at.papers()).ok()?;
-        let new = file.with_extension("new");
-        image::save_png(&new, &art::paper(p, dark, w, h).into()).ok()?;
-        std::fs::rename(new, &file).ok()?;
-    }
     let mut work = Work::new(Place(at.0.clone()));
     let was = work.notes.wall.take().unwrap_or_else(wallpaper::remember);
     work.notes.wall = Some(Wall { own: String::new(), ..was });
-    work.save().ok()?;
+    work.save().map_err(|e| e.to_string())?;
     if !wallpaper::fill(&file.to_string_lossy()) {
-        return None;
+        return Err(tr("That did not work").into());
     }
-    // Of every kind only the one that is used now, and its other half.
-    for f in std::fs::read_dir(at.papers()).into_iter().flatten().flatten() {
-        if !f.file_name().to_string_lossy().starts_with(p.id()) {
-            let _ = std::fs::remove_file(f.path());
-        }
-    }
-    Some(())
+    crate::papers::tidy(&at.papers());
+    Ok(())
 }
 fn take_down(at: Place) -> Option<()> {
     let _one = alone();
@@ -974,8 +985,9 @@ mod tests {
     }
     #[test]
     fn pictures_to_choose_from() {
+        util::keep_objects();
         for p in Paper::ALL {
-            assert_eq!(picture(&format!("{PAPER}{}", p.id())).map(|p| (p.w, p.h)), Some((360, 202)));
+            assert!(picture(&format!("{PAPER}{}", p.id())).is_some());
         }
         assert!(picture("folder:3478f6:e8d6").is_some());
         assert!(picture("folder:?").is_none() && picture("paper:none").is_none());

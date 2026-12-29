@@ -96,6 +96,10 @@ pub enum Msg {
     Places(String, smooth_core::desk::Grid),
     /// Somebody has hung up another wallpaper.
     PaperGone,
+    /// How much of a wallpaper is here, 0–1.
+    PaperComes(smooth_core::art::Paper, f32),
+    /// It hangs, or what went wrong.
+    PaperHangs(Result<(), String>),
     /// A picture to use as wallpaper was picked.
     OwnPaper(String),
     /// Something did not work: what, and why.

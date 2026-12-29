@@ -1,0 +1,15 @@
+// Made by tools/finish.py.
+const PRINTS: &[Print] = &[
+    Print { name: "waves-day.jpg", size: 1105329, sum: "f24a259c7bcfa6184cc8077b3946f37e6df53b64601022a73b5176304af741b0" },
+    Print { name: "waves-evening.jpg", size: 1075684, sum: "2eb596dc265685aa5d89676528324f286470eaa4c7154fab17b86c1dee3f78a0" },
+    Print { name: "glow-day.jpg", size: 987899, sum: "66214e2f32794e271d2825088026a1e8659c70e6a9a54faa16e30f40add4f064" },
+    Print { name: "glow-evening.jpg", size: 1052912, sum: "3ba7ae451f73d1f46b106ea003011b5fdf38f63af375b24d6c5a9a9174f16b5b" },
+    Print { name: "dunes-day.jpg", size: 1027330, sum: "1da8e0e5376a2a7b76da4e805f71a4f75d1bca0236599e15c0a695f0573ab0d6" },
+    Print { name: "dunes-evening.jpg", size: 1053816, sum: "622d3616b754f5c074cad87b0550f42919b40414e0e69f92589aa648effa906c" },
+    Print { name: "peaks-day.jpg", size: 1257100, sum: "d5d0fb4ac60882cf0518b0e60c09b42aff35c463d688c0011f17be87540017bd" },
+    Print { name: "peaks-evening.jpg", size: 1296531, sum: "871ec802256c90fe381b889397fddf653a34379ff8d2be4905d0fec9103f266d" },
+    Print { name: "petals-day.jpg", size: 976890, sum: "fd714b564b6cbc7ff6f414d58b7a919d8be0c5100452ffb98d033ff0e8dece0a" },
+    Print { name: "petals-evening.jpg", size: 937211, sum: "c8248b19e7c1059bed7e268e35374636cf05db3df4aa610080d629cf3bbe8cdd" },
+    Print { name: "ribbons-day.jpg", size: 1072937, sum: "43be560c781e4f7d0ee14bfae5a0bf5babc90b44dd9342014204c224726bf85a" },
+    Print { name: "ribbons-evening.jpg", size: 1233806, sum: "8b3e5e6e11a4be29246d1939cfa2ae5f71281f485200553627dd6c7235077b1f" },
+];

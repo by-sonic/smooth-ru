@@ -181,6 +181,12 @@ impl List<'_, '_, '_> {
                 if on {
                     self.ui.p.stroke(pic, ROW_RADIUS, 3.0, c.accent);
                 }
+                if let Some((_, much)) = self.ui.st.desk.comes.filter(|x| x.0 == *p) {
+                    // On its way: how much of it is here.
+                    self.ui.p.circle(pic.cx(), pic.cy(), 22.0, smooth_core::color::Color::BLACK.alpha(0.55));
+                    let white = smooth_core::color::Color::WHITE;
+                    self.ui.p.ring(pic.cx(), pic.cy(), 14.0, 3.0, much, white, white.alpha(0.25));
+                }
                 let name = paper_name(*p);
                 self.ui.center(name, rect(r.x, r.bottom() - 21.0, r.w, 20.0), 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
                 self.ui.spot(r, name, ROW_RADIUS, Act::Desk(DeskAct::Paper(Some(*p)))).role = Role::Radio(on);
@@ -205,8 +211,8 @@ macro_rules! picks {
 
 fn paper_name(p: Paper) -> &'static str {
     match p {
-        Paper::Waves => said("Waves", "Волны"),
-        Paper::Glow => said("Glow", "Сияние"),
+        Paper::Waves => said("Silk", "Шёлк"),
+        Paper::Glow => said("Balloons", "Шары"),
         Paper::Dunes => said("Dunes", "Дюны"),
         Paper::Peaks => said("Lake", "Озеро"),
         Paper::Petals => said("Petals", "Лепестки"),

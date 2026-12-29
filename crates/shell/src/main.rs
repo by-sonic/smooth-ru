@@ -16,6 +16,7 @@ mod jobs;
 mod layout;
 mod mac;
 mod overlay;
+mod papers;
 mod pick;
 mod render;
 mod search;

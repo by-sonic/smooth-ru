@@ -342,6 +342,10 @@ pub struct Desk {
     pub hung: Option<(smooth_core::art::Paper, bool)>,
     /// Somebody has just chosen it.
     pub chosen: bool,
+    /// One that is on its way, and how much of it is here.
+    pub comes: Option<(smooth_core::art::Paper, f32)>,
+    /// It could not be fetched. Not before this time will it be tried again.
+    pub again: i64,
 }
 
 /// The typeface of Apple, which everybody has to get there.

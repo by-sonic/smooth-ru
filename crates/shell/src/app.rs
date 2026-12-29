@@ -1361,6 +1361,11 @@ impl App {
             Msg::Settled => self.places_note(),
             Msg::Places(key, g) => self.places_are(key, g),
             Msg::PaperGone => self.paper_gone(),
+            Msg::PaperComes(p, much) => {
+                st.desk.comes = Some((p, much));
+                self.dirty |= topic::VIEW;
+            }
+            Msg::PaperHangs(r) => self.paper_hangs(r),
             Msg::OwnPaper(p) => self.own_paper(p),
             Msg::Trouble(what, why) => self.say(&what, &why),
             Msg::Wallpapers(v) => {

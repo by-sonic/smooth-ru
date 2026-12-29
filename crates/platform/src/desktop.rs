@@ -232,10 +232,16 @@ pub fn attributes(path: &Path) -> u32 {
 fn set_attributes(path: &Path, a: u32) {
     let _ = unsafe { SetFileAttributesW(&HSTRING::from(path.as_os_str()), FILE_FLAGS_AND_ATTRIBUTES(if a == 0 { FILE_ATTRIBUTE_NORMAL.0 } else { a })) };
 }
-/// Let Explorer look at it again.
+/// Let Explorer look at it again. That something has changed in a folder does not make it ask for its icon. That it was renamed does, even
+/// if the name is the same.
 fn tell(path: &Path) {
     let p = HSTRING::from(path.as_os_str());
-    unsafe { SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, Some(p.as_ptr() as _), None) };
+    let (what, to) = if path.is_dir() { (SHCNE_RENAMEFOLDER, Some(p.as_ptr() as *const _)) } else { (SHCNE_UPDATEITEM, None) };
+    unsafe { SHChangeNotify(what, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, Some(p.as_ptr() as _), to) };
+}
+/// Let it look at every icon again. Shortcuts to addresses keep their old one otherwise.
+pub fn tell_all() {
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
 }
 
 /// The picture of a shortcut, as large and as clean as there is one.
