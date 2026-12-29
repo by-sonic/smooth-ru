@@ -113,6 +113,8 @@ pub enum Menu {
     Screens,
     /// What can happen in a corner of the screen.
     Corner(smooth_core::corners::Which),
+    /// The colours a hand can have.
+    Tone(&'static str),
     /// The ways to show the date.
     Date,
     /// The layouts of the keyboard to choose from.
@@ -403,6 +405,13 @@ pub enum Act {
     ScanNext(isize),
     /// Copy what it says.
     ScanCopy,
+    /// Write it where the user was.
+    Emoji(&'static str),
+    /// The same in another colour of the skin, which is remembered.
+    EmojiTone(&'static str, u8),
+    EmojiCopy(&'static str),
+    /// Go to one of their parts.
+    EmojiPart(usize),
     /// Look at what is selected in the list with all the room there is, or go back to the list.
     Peek,
     Sort(Sort),
@@ -951,6 +960,12 @@ pub struct State {
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
     pub sort: Sort,
+    /// Which emoji were used.
+    pub emoji: smooth_core::emoji::Used,
+    /// Those this Windows cannot draw.
+    pub no_sign: RefCell<HashSet<&'static str>>,
+    /// What was typed on the other side: among the emoji, or in what was copied.
+    pub other_search: TextBox,
     /// Which of them, in search, in that list and in the switcher.
     pub selected: usize,
     /// What is selected in that list has all the room.
@@ -1165,6 +1180,9 @@ impl State {
             pin_drag: None,
             clips: vec![],
             sort: Sort::All,
+            emoji: Default::default(),
+            no_sign: Default::default(),
+            other_search: Default::default(),
             selected: 0,
             peek: false,
             reads: None,

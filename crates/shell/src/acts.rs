@@ -453,6 +453,13 @@ impl App {
             }
             Act::Peek => self.peek(),
             Act::Sort(s) => self.sort_clips(s),
+            Act::Emoji(sign) => self.write_emoji(sign),
+            Act::EmojiTone(sign, tone) => {
+                self.st.emoji.tone = tone;
+                self.write_emoji(sign);
+            }
+            Act::EmojiCopy(sign) => self.copy_emoji(sign),
+            Act::EmojiPart(n) => self.go_to_emoji(at.monitor, n),
             Act::Edit(p) => self.draw_on(p),
             Act::StashPin(id) => {
                 if let Some(i) = self.st.stash.items.iter_mut().find(|i| i.id == id) {

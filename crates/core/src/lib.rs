@@ -18,6 +18,7 @@ pub mod desk;
 pub mod dmg;
 pub mod downloads;
 pub mod edit;
+pub mod emoji;
 pub mod feeds;
 pub mod finger;
 pub mod flow;

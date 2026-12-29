@@ -27,6 +27,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 /// On its way to where the user was writing.
 pub struct Pasting {
     what: Option<StashKind>,
+    /// Typed instead of pasted.
+    typed: Option<String>,
     to: isize,
     since: Instant,
     /// Since when that window has the keyboard.
@@ -204,13 +206,30 @@ impl App {
         st.selected = at.unwrap_or(st.selected.min(st.clips.len().saturating_sub(1)));
         self.dirty |= topic::LISTS;
     }
+    /// Find out once which emoji this Windows can draw.
+    fn know_signs(&mut self) {
+        let mut no = self.st.no_sign.borrow_mut();
+        if no.is_empty() {
+            // Something no emoji is, so that this is not done again.
+            no.insert("");
+            no.extend(self.gfx.shared.cannot_draw(smooth_core::emoji::parts().iter().flat_map(|p| &p.all).map(|e| e.sign)));
+        }
+    }
     pub fn open_clips(&mut self) {
+        self.st.sort = Sort::All;
+        self.st.other_search = TextBox::default();
         self.st.drafts.insert(Field::Clips, TextBox::default());
         self.st.now = util::local_now();
         self.sort_clips(Sort::All);
         self.set_field(Some(Field::Clips));
     }
     pub fn sort_clips(&mut self, s: Sort) {
+        if (s == Sort::Emoji) != (self.st.sort == Sort::Emoji) {
+            // Each side keeps what was looked for there.
+            let now = std::mem::take(&mut self.st.other_search);
+            self.st.other_search = self.st.drafts.insert(Field::Clips, now).unwrap_or_default();
+            self.know_signs();
+        }
         self.st.sort = s;
         self.first_clip();
     }
@@ -225,7 +244,7 @@ impl App {
         self.st.peek = false;
         self.st.clips.clear();
         self.list_clips();
-        self.st.selected = self.st.newest();
+        self.st.selected = if self.st.sort == Sort::Emoji { 0 } else { self.st.newest() };
         self.reveal = true;
         self.dirty |= topic::VIEW;
     }
@@ -235,7 +254,15 @@ impl App {
             return;
         }
         let Some((h, slot, Some(place @ Place::Body(_)))) = self.hover else { return };
-        let Some(Act::Paste(id)) = self.screens.iter().find(|s| s.input == h).and_then(|s| s.spot(slot, place)).map(|(s, _)| s.act.clone()) else { return };
+        let act = self.screens.iter().find(|s| s.input == h).and_then(|s| s.spot(slot, place)).map(|(s, _)| s.act.clone());
+        if let (Some(Act::Emoji(_)), Place::Body(i)) = (&act, place) {
+            if i != self.st.selected {
+                self.st.selected = i;
+                self.dirty |= topic::VIEW;
+            }
+            return;
+        }
+        let Some(Act::Paste(id)) = act else { return };
         if let Some(i) = self.st.clips.iter().position(|c| *c == id).filter(|i| *i != self.st.selected) {
             self.st.selected = i;
             self.dirty |= topic::VIEW;
@@ -245,6 +272,9 @@ impl App {
     pub fn clips_key(&mut self, k: VIRTUAL_KEY, ctrl: bool) -> bool {
         if self.panel() != Some(&What::Clips) || self.focus.is_some() || self.shown.menu.is_some() {
             return false;
+        }
+        if self.st.sort == Sort::Emoji && !(ctrl && k == VK_TAB) {
+            return self.emoji_key(k, ctrl);
         }
         let (n, at) = (self.st.clips.len(), self.st.selected);
         let grid = self.st.sort == Sort::Pictures;
@@ -324,7 +354,6 @@ impl App {
             self.say(tr("Copied"), "");
         }
     }
-    /// Text was read from a picture.
     /// The QR codes of a picture have been read.
     pub fn scanned(&mut self, found: Result<Vec<String>, String>) {
         match found {
@@ -337,6 +366,7 @@ impl App {
             Err(e) => self.say(tr("Windows could not read this picture"), &e),
         }
     }
+    /// Text was read from a picture.
     pub fn words(&mut self, found: Result<String, String>) {
         match found {
             Ok(t) if t.is_empty() => self.say(tr("No text in this picture"), ""),
@@ -351,19 +381,80 @@ impl App {
             Err(e) => self.say(tr("Windows could not read this picture"), &e),
         }
     }
-    /// Copy it, go back to the window the user was in, and press Ctrl+V there.
-    pub fn paste(&mut self, id: u64) {
-        let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
+    /// The window the user was in, if we may type there.
+    fn takes_keys(&self) -> Option<isize> {
         let to = self.before();
         // Windows does not pass keys on to a program that may do more than we may.
         let blocked = to == 0 || !wins::exists(to) || wins::is_shell(wins::pid(util::hwnd(to))) || wins::elevated(wins::pid(util::hwnd(to))) && !wins::elevated(std::process::id());
-        if blocked || self.run.hands_off {
-            return self.copy_item(id);
+        (!blocked && !self.run.hands_off).then_some(to)
+    }
+    fn used_emoji(&mut self, sign: &str) -> String {
+        self.st.emoji.learn(sign);
+        self.unsaved.emoji = true;
+        self.after(Tick::Save, 500);
+        smooth_core::emoji::toned(sign, self.st.emoji.tone)
+    }
+    /// Go back to the window the user was in and type it there. The clipboard keeps what is on it.
+    pub fn write_emoji(&mut self, sign: &str) {
+        let Some(to) = self.takes_keys() else { return self.copy_emoji(sign) };
+        let typed = Some(self.used_emoji(sign));
+        self.close(false);
+        wins::activate(to);
+        self.pasting = Some(Pasting { what: None, typed, to, since: Instant::now(), there: None });
+        self.later(Tick::Paste, 0);
+    }
+    pub fn copy_emoji(&mut self, sign: &str) {
+        let sign = self.used_emoji(sign);
+        if self.copy(&sign) {
+            self.close(true);
+            self.say(tr("Copied"), &sign);
         }
+    }
+    pub fn go_to_emoji(&mut self, monitor: isize, part: usize) {
+        let (y, first) = crate::views::emoji::begins(&self.st, part);
+        self.st.selected = first;
+        self.dirty |= topic::VIEW;
+        let Some(n) = self.screens.iter().position(|s| s.m.id == monitor) else { return };
+        let Some((_, slot)) = self.front() else { return };
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.jump(cx, &What::Clips, y));
+    }
+    /// The keyboard among the emoji; `false` when the key means nothing there.
+    fn emoji_key(&mut self, k: VIRTUAL_KEY, ctrl: bool) -> bool {
+        use smooth_core::emoji::{step, Step};
+        let to = match self.ahead(k) {
+            VK_LEFT => Step::Left,
+            VK_RIGHT => Step::Right,
+            VK_UP => Step::Up,
+            VK_DOWN => Step::Down,
+            VK_PRIOR => Step::PageUp,
+            VK_NEXT => Step::PageDown,
+            VK_RETURN => {
+                if let Some(e) = crate::views::emoji::chosen(&self.st) {
+                    self.act(if ctrl { Act::EmojiCopy(e.sign) } else { Act::Emoji(e.sign) }, self.keyboard());
+                }
+                return true;
+            }
+            VK_APPS | VK_F10 => {
+                if let Some(e) = crate::views::emoji::chosen(&self.st).filter(|e| e.skin()) {
+                    self.act(Act::Open(What::Menu(Menu::Tone(e.sign))), self.keyboard());
+                }
+                return true;
+            }
+            _ => return false,
+        };
+        self.st.selected = step(&crate::views::emoji::sizes(&self.st), crate::views::emoji::COLS, self.st.selected, to);
+        self.reveal = true;
+        self.dirty |= topic::VIEW;
+        true
+    }
+    /// Copy it, go back to the window the user was in, and press Ctrl+V there.
+    pub fn paste(&mut self, id: u64) {
+        let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
+        let Some(to) = self.takes_keys() else { return self.copy_item(id) };
         // Moving up is for when nobody is looking any more.
         self.close(false);
         self.keep(k.clone());
-        self.pasting = Some(Pasting { what: Some(k), to, since: Instant::now(), there: None });
+        self.pasting = Some(Pasting { what: Some(k), typed: None, to, since: Instant::now(), there: None });
         self.later(Tick::Paste, 0);
     }
     /// The next step on the way. It waits for the keys that chose it to be released: an Enter that is
@@ -377,17 +468,20 @@ impl App {
             wins::activate(p.to);
         }
         if p.since.elapsed() > Duration::from_secs(3) || !wins::exists(p.to) {
+            if p.typed.take().is_some_and(|t| !self.copy(&t)) {
+                return;
+            }
             return self.say(tr("Copied"), tr("Ctrl+V puts it where you want it"));
         }
         if wins::foreground() != p.to {
             p.there = None;
-        } else if keys::pasting_by_hand() {
+        } else if p.typed.is_none() && keys::pasting_by_hand() {
             // The user was quicker. It is on the clipboard already, so pressing it again would paste it twice.
             return;
         } else if !keys::busy() {
             // The window needs a moment to give the keyboard to the field that had it.
             if p.there.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(30) {
-                return keys::paste();
+                return p.typed.map_or_else(keys::paste, |t| keys::write(&t));
             }
         }
         self.pasting = Some(p);

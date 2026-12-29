@@ -37,7 +37,7 @@ pub fn draw(ui: &mut Ui) {
     ui.segments(top.cut_right(w.min(top.w * 0.55)), &sorts);
     top.cut_right(10.0);
     // What is kept for good stays, so there has to be something else to clear.
-    if st.clips.iter().any(|id| st.stash.get(*id).is_some_and(|i| !i.pinned)) {
+    if st.sort != Sort::Emoji && st.clips.iter().any(|id| st.stash.get(*id).is_some_and(|i| !i.pinned)) {
         let b = top.cut_left(TOP);
         top.cut_left(10.0);
         // The shape of the field it stands next to.
@@ -47,8 +47,12 @@ pub fn draw(ui: &mut Ui) {
         // Without words on it, it says them when pointed at.
         ui.spot(b, clear, 14.0, Act::StashClear).tip = Some(clear.to_string());
     }
-    ui.field(top, Field::Clips, tr("Search what you copied"), Some(g::SEARCH), 15.0);
+    let emoji = st.sort == Sort::Emoji;
+    ui.field(top, Field::Clips, if emoji { crate::said("Find an emoji", "Найти эмодзи") } else { tr("Search what you copied") }, Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
+    if emoji {
+        return super::emoji::draw(ui, a);
+    }
 
     let mut foot = a.cut_bottom(20.0);
     a.cut_bottom(12.0);
@@ -111,6 +115,7 @@ fn sort_name(s: Sort) -> &'static str {
         Sort::Pictures => tr("Pictures"),
         Sort::Texts => tr("Texts"),
         Sort::Files => tr("Files"),
+        Sort::Emoji => crate::said("Emoji", "Эмодзи"),
     }
 }
 /// How many of those in the list are kept for good; they come first.
@@ -120,6 +125,9 @@ fn pins(st: &State) -> usize {
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
+    if st.sort == Sort::Emoji {
+        return super::emoji::body(ui);
+    }
     let mut a = ui.p.area();
     if grid(st) {
         for (n, row) in st.clips.chunks(COLS).enumerate() {

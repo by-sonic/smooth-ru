@@ -511,6 +511,17 @@ fn held(keys: &[VIRTUAL_KEY]) -> bool {
 pub(crate) fn ctrl_esc() -> bool {
     unsafe { SendInput(&[press(VK_CONTROL, false), press(VK_ESCAPE, false), press(VK_ESCAPE, true), press(VK_CONTROL, true)], size_of::<INPUT>() as i32) == 4 }
 }
+/// Type a text for the user, whatever the layout, and leave the clipboard alone.
+pub fn write(text: &str) {
+    let key = |unit: u16, up: bool| {
+        let flags = KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { Default::default() };
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wScan: unit, dwFlags: flags, dwExtraInfo: OURS, ..Default::default() } } }
+    };
+    let all: Vec<INPUT> = text.encode_utf16().flat_map(|u| [key(u, false), key(u, true)]).collect();
+    unsafe {
+        SendInput(&all, size_of::<INPUT>() as i32);
+    }
+}
 /// Press Ctrl+V for the user.
 pub fn paste() {
     unsafe {

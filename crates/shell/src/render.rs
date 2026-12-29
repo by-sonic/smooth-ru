@@ -83,6 +83,9 @@ pub fn run(args: &[String]) -> Result<()> {
             };
         }
         let name = args.first().map_or("bar", |s| s.as_str());
+        if name.starts_with("emoji") {
+            st.no_sign.borrow_mut().extend(gfx.shared.cannot_draw(smooth_core::emoji::parts().iter().flat_map(|p| &p.all).map(|e| e.sign)));
+        }
         if name == "menu-fonts" {
             st.fonts = gfx.shared.families();
         }
@@ -289,6 +292,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.results = crate::search::results(st, &t("no"));
             What::Start
         }
+        "emoji" | "emoji-search" | "emoji-hand" | "emoji-none" => {
+            st.sort = Sort::Emoji;
+            st.field = Some(Field::Clips);
+            for s in ["🔥", "❤️", "👍", "😂", "🚀", "🙏"] {
+                st.emoji.learn(s);
+            }
+            match name {
+                "emoji-search" => drop(st.drafts.insert(Field::Clips, TextBox::new(crate::said("heart", "сердце")))),
+                "emoji-none" => drop(st.drafts.insert(Field::Clips, TextBox::new("ъъъ"))),
+                "emoji-hand" => (st.emoji.tone, st.selected) = (3, 3),
+                _ => {}
+            }
+            What::Clips
+        }
+        "menu-tone" => What::Menu(Menu::Tone("👍")),
         "code" => What::Code,
         "scan" | "scan-wifi" | "scan-key" | "scan-text" | "scan-mail" | "scan-many" => {
             let link = "https://github.com/by-sonic/smooth-ru/releases/latest";

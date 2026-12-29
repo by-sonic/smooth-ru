@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod bar;
 pub mod clips;
+pub mod emoji;
 pub mod glance;
 pub mod home;
 pub mod marks;

@@ -1,0 +1,1394 @@
+# smileys	Smileys	Смайлы
+😀	улыбка радость привет	grinning
+😃	улыбка радость счастье	smiling open mouth
+😄	смех улыбка веселье	smiling open mouth eyes
+😁	ухмылка зубы улыбка	grinning smiling eyes
+😆	смех хохот ржу	smiling open mouth tightly closed eyes
+😅	смех пот неловко фух	smiling open mouth cold sweat
+🤣	ржу валяюсь смех лол	lol rofl laugh rolling on floor laughing
+😂	смех до слёз ржу лол	lol laugh tears joy
+🙂	улыбка легкая	slightly smiling
+🙃	улыбка вверх ногами сарказм	upside down
+🫠	таю плавлюсь жара	melting
+😉	подмигиваю намёк	winking
+😊	румянец улыбка приятно	smiling eyes
+😇	ангел нимб святой	smiling halo
+🥰	влюблён сердечки любовь	smiling eyes three hearts
+😍	глаза сердечки влюблён любовь	eyes heart love smiling shaped
+🤩	звёзды в глазах восторг	grinning star eyes
+😘	поцелуй воздушный чмок	throwing kiss
+😗	поцелуй	kissing
+☺️	улыбка румянец	smiling
+😚	поцелуй закрытые глаза	kissing closed eyes
+😙	поцелуй улыбка	kissing smiling eyes
+🥲	улыбка слеза трогательно	smiling tear
+😋	вкусно язык ням	savouring delicious food
+😛	язык дразнюсь	stuck out tongue
+😜	язык подмигиваю шучу	stuck out tongue winking eye
+🤪	псих безумный дурачусь	grinning one large small eye
+😝	язык зажмурился	stuck out tongue tightly closed eyes
+🤑	деньги доллар жадность	money mouth
+🤗	обнимаю обнимашки	hugging
+🤭	ой хихикаю рука рот	smiling eyes hand covering mouth
+🫢	ой удивлён рука рот	open eyes hand over mouth
+🫣	подглядываю сквозь пальцы стыдно	peeking eye
+🤫	тише тсс секрет	finger covering closed lips
+🤔	думаю хм задумался	think hmm thinking
+🫡	есть честь так точно отдаю	salute saluting
+🤐	молчу рот на замке	zipper mouth
+🤨	бровь сомневаюсь подозреваю	one eyebrow raised
+😐	нейтрально без эмоций	neutral
+😑	без эмоций ну да	expressionless
+😶	без рта молчу нет слов	without mouth
+🫥	невидимка пунктир исчезаю	dotted line
+😶‍🌫️	в облаках туман рассеян	face in clouds without mouth fog
+😏	ухмылка хитрый	smirking
+😒	недоволен скучно	unamused
+🙄	закатываю глаза ну конечно	rolling eyes
+😬	гримаса неловко зубы	grimacing
+😮‍💨	выдох облегчение устал	exhale sigh relief open mouth dash
+🤥	вру пиноккио нос ложь	lying
+🫨	трясёт дрожу шок	shaking
+😌	облегчение спокоен	relieved
+😔	грустно задумчив печаль	pensive
+😪	сонный хочу спать	sleepy
+🤤	слюни хочу вкусно	drooling
+😴	сплю хрр сон	sleeping
+🫩	мешки под глазами не выспался устал	face with bags under eyes
+😷	маска болею грипп	medical mask
+🤒	температура болею градусник	thermometer
+🤕	травма бинт голова болит	head bandage
+🤢	тошнит фу противно	nauseated
+🤮	рвота тошнит фу	open mouth vomiting
+🤧	чихаю насморк апчхи	sneezing
+🥵	жарко жара пот	overheated
+🥶	холодно замёрз мороз	freezing
+🥴	пьяный мутит кружится	uneven eyes wavy mouth
+😵	головокружение без сознания	dizzy
+😵‍💫	кружится голова спирали	dizzy spiral eyes
+🤯	взрыв мозга шок	shocked exploding head
+🤠	ковбой шляпа	cowboy hat
+🥳	праздник вечеринка день рождения	party birthday horn hat
+🥸	маскировка очки усы	disguised
+😎	круто очки крутой	cool sunglasses smiling
+🤓	ботан очки умник	nerd
+🧐	монокль изучаю	monocle
+😕	озадачен непонятно	confused
+🫤	ну такое косой рот	diagonal mouth
+😟	беспокоюсь волнуюсь	worried
+🙁	грустно расстроен	slightly frowning
+☹️	грусть расстроен	frowning
+😮	удивлён ого рот	open mouth
+😯	удивлён молча	hushed
+😲	поражён шок ого	astonished
+😳	покраснел смущён стыдно	flushed
+🥺	умоляю пожалуйста щенячьи глаза	please puppy eyes pleading
+🥹	растроган слёзы умиление	holding back tears
+😦	хмурюсь рот	frowning open mouth
+😧	страдаю мучаюсь	anguished
+😨	страшно боюсь	fearful
+😰	тревога пот нервничаю	open mouth cold sweat
+😥	грустно но легче	disappointed but relieved
+😢	плачу слеза грусть	crying
+😭	рыдаю плачу навзрыд	cry sob loudly crying
+😱	крик ужас ааа	screaming in fear
+😖	смятение	confounded
+😣	терплю упорство	persevering
+😞	разочарован	disappointed
+😓	пот тяжело	cold sweat
+😩	измотан устал	weary
+😫	устал нет сил	tired
+🥱	зеваю скучно сон	yawning
+😤	пар из носа злюсь	look triumph
+😡	злой ярость красный	pouting
+😠	злюсь сердит	angry
+🤬	мат ругаюсь цензура	serious symbols covering mouth
+😈	чёрт рога хитрый дьявол	smiling horns
+👿	злой чёрт рога	imp
+💀	череп умер смерть	skull dead
+☠️	череп кости яд пираты	skull crossbones
+💩	какашка фигня	poop pile poo
+🤡	клоун цирк	clown
+👹	людоед монстр демон	japanese ogre
+👺	гоблин маска	japanese goblin
+👻	привидение призрак хэллоуин	ghost
+👽	инопланетянин нло	extraterrestrial alien
+👾	монстр игра пиксель	alien monster
+🤖	робот бот ии	robot
+😺	кот улыбка	smiling cat open mouth
+😸	кот смех	grinning cat smiling eyes
+😹	кот до слёз смех	cat tears joy
+😻	кот влюблён сердечки	smiling cat heart shaped eyes
+😼	кот ухмылка	cat wry smile
+😽	кот поцелуй	kissing cat closed eyes
+🙀	кот ужас	weary cat
+😿	кот плачет	crying cat
+😾	кот злой	pouting cat
+🙈	не вижу обезьяна стыдно	monkey see no evil
+🙉	не слышу обезьяна	hear no evil monkey
+🙊	молчу обезьяна ой	speak no evil monkey
+💋	поцелуй губы помада	kiss mark
+💯	сто процентов точно огонь	hundred points
+💢	злость	anger
+💥	взрыв бум	collision
+💫	голова кружится звёздочка	dizzy
+💦	капли пот брызги	splashing sweat
+💨	быстро ветер убежал	dash
+💣	бомба	bomb
+💬	сообщение чат речь	speech balloon
+🗨️	речь облачко	left speech bubble
+💭	мысль думаю облако	thought balloon
+💤	сон сплю	sleeping
+# people	People	Люди и жесты
+👋	привет пока машу рука	wave hello hi bye waving hand
+🤚	ладонь тыльная сторона	raised back hand
+🖐️	ладонь пять пальцев	raised hand fingers splayed
+✋	стоп ладонь пять	raised hand
+🖖	спок вулкан живи долго	raised hand part between middle ring fingers
+🫱	рука вправо	rightwards hand
+🫲	рука влево	leftwards hand
+🫳	ладонь вниз	palm down hand
+🫴	ладонь вверх на	palm up hand
+🫷	толкаю влево стоп	leftwards pushing hand
+🫸	толкаю вправо стоп	rightwards pushing hand
+👌	ок окей отлично	ok hand
+🤌	щепотка итальянский что	pinched fingers
+🤏	чуть-чуть немного маленький	pinching hand
+✌️	победа мир два пальца	victory hand
+🤞	скрестил пальцы удача надеюсь	fingers crossed luck hand index middle
+🫰	сердечко пальцами деньги	hand index finger thumb crossed
+🤟	люблю жест рок	i love you hand
+🤘	рок коза рога металл	horns
+🤙	позвони звони шака	call me hand
+👈	влево палец туда	left pointing backhand index
+👉	вправо палец туда	right pointing backhand index
+👆	вверх палец	up pointing backhand index
+🖕	средний палец фак	reversed hand middle finger extended
+👇	вниз палец	down pointing backhand index
+☝️	один палец вверх внимание	up pointing index
+🫵	ты палец на тебя	index pointing at viewer
+👍	лайк класс палец вверх хорошо да	thumbs up like yes ok good
+👎	дизлайк палец вниз плохо нет	thumbs down dislike no bad
+✊	кулак сила	raised fist
+👊	кулак удар бро	fisted hand
+🤛	кулак влево	left facing fist
+🤜	кулак вправо	right facing fist
+👏	аплодисменты хлопаю браво	clap bravo clapping hands
+🙌	ура руки вверх	hooray person raising both hands in celebration
+🫶	сердечко руками люблю	hands heart love
+👐	открытые ладони	open hands
+🤲	ладони вместе молитва	palms up together
+🤝	рукопожатие договорились сделка	handshake deal
+🙏	спасибо пожалуйста молюсь прошу	please thanks pray person folded hands
+✍️	пишу ручка подпись	writing hand
+💅	маникюр ногти лак	nail polish
+🤳	селфи телефон	selfie
+💪	сила бицепс мышцы качок	strong muscle flexed biceps
+🦾	протез рука робот	mechanical arm
+🦿	протез нога	mechanical leg
+🦵	нога колено	leg
+🦶	ступня нога	foot
+👂	ухо слушаю	ear
+🦻	слуховой аппарат ухо	ear hearing aid
+👃	нос запах	nose
+🧠	мозг ум	brain
+🫀	анатомия орган сердце	anatomical heart
+🫁	лёгкие дышать	lungs
+🦷	зуб стоматолог	tooth
+🦴	кость	bone
+👀	глаза смотрю вижу	eyes look
+👁️	глаз	eye
+👅	язык	tongue
+👄	рот губы	mouth
+🫦	кусаю губу	biting lip
+👶	младенец малыш ребёнок	baby
+🧒	ребёнок	child
+👦	мальчик	boy
+👧	девочка	girl
+🧑	человек	adult
+👱	блондин	person blond hair
+👨	мужчина	man
+🧔	борода мужчина	bearded person
+👩	женщина	woman
+🧓	пожилой человек	older adult
+👴	дед дедушка старик	older man
+👵	бабушка старушка	older woman
+🙍	грущу хмурюсь	person frowning
+🙎	дуюсь обиделся	person pouting
+🙅	нет запрет крест руками	no good gesture
+🙆	ок руки над головой	ok gesture
+💁	подсказываю информация	information desk person
+🙋	я рука вверх вопрос	happy person raising one hand
+🧏	глухой	deaf person
+🙇	кланяюсь извините поклон	person bowing deeply
+🤦	фейспалм рукалицо стыд	facepalm palm
+🤷	не знаю пожимаю плечами хз	shrug
+👮	полиция полицейский	police officer
+🕵️	детектив сыщик шпион	sleuth or spy
+💂	гвардеец охрана	guardsman
+🥷	ниндзя	ninja
+👷	строитель каска	construction worker
+🫅	корона монарх	person crown
+🤴	принц	prince
+👸	принцесса	princess
+👳	тюрбан	man turban
+👲	шапочка	man gua pi mao
+🧕	хиджаб платок	person headscarf
+🤵	смокинг жених	man in tuxedo
+👰	невеста фата свадьба	bride veil
+🤰	беременная	pregnant woman
+🤱	кормит грудью мама	breast feeding
+👼	ангелочек ребёнок	baby angel
+🎅	дед мороз санта новый год	father christmas
+🤶	миссис клаус новый год	mother christmas
+🦸	супергерой	superhero
+🦹	злодей	supervillain
+🧙	маг волшебник	mage
+🧚	фея	fairy
+🧛	вампир	vampire
+🧜	русалка	merperson
+🧝	эльф	elf
+🧞	джинн	genie
+🧟	зомби	zombie
+🧌	тролль	troll
+💆	массаж голова	massage
+💇	стрижка парикмахер	haircut
+🚶	иду пешеход	pedestrian
+🧍	стою	standing person
+🧎	на коленях	kneeling person
+🏃	бегу бег	runner
+💃	танцую танец женщина	dancer
+🕺	танцую диско мужчина	man dancing
+🕴️	левитация костюм	man in business suit levitating
+👯	вечеринка танцы ушки	woman bunny ears
+🧖	сауна баня пар	person in steamy room
+🧘	медитация йога дзен	person in lotus position
+🛀	ванна купаюсь	bath
+🛌	сплю кровать	sleeping accommodation
+👭	подруги	two women holding hands
+👫	пара мужчина женщина	man woman holding hands
+👬	друзья	two men holding hands
+💏	поцелуй пара	kiss
+💑	пара любовь сердце	couple heart
+👪	семья	family
+🗣️	говорю речь голова	speaking head in silhouette
+👤	силуэт человек профиль	bust in silhouette
+👥	люди группа	busts in silhouette
+🫂	обнимаю объятия	people hugging
+👣	следы ноги	footprints
+🧑‍💻	программист компьютер код разработчик	developer programmer coder adult personal computer
+👨‍💻	программист ноутбук айти	developer programmer man personal computer
+👩‍💻	программистка ноутбук айти	developer programmer woman personal computer
+🧑‍🎓	студент выпускник	adult graduation cap
+🧑‍🏫	учитель преподаватель	adult school
+🧑‍⚕️	врач доктор	adult staff aesculapius
+🧑‍🍳	повар кухня	adult cooking
+🧑‍🔧	механик слесарь	adult wrench
+🧑‍🔬	учёный химик	adult microscope
+🧑‍🎨	художник	adult artist palette
+🧑‍✈️	пилот лётчик	adult airplane
+🧑‍🚀	космонавт астронавт	adult rocket
+🧑‍🚒	пожарный	adult fire engine
+🧑‍⚖️	судья	adult scales
+🧑‍🌾	фермер	adult ear rice
+🧑‍🏭	рабочий завод сварщик	adult factory
+🧑‍💼	офис менеджер	adult briefcase
+🧑‍🎤	певец артист	adult microphone
+# nature	Animals and nature	Животные и природа
+🐵	обезьяна морда	monkey
+🐒	обезьяна	monkey
+🦍	горилла	gorilla
+🦧	орангутан	orangutan
+🐶	собака пёс щенок	dog
+🐕	собака пёс	dog
+🦮	собака поводырь	guide dog
+🐩	пудель собака	poodle
+🐺	волк	wolf
+🦊	лиса	fox
+🦝	енот	raccoon
+🐱	кот кошка котик	cat
+🐈	кот кошка	cat
+🐈‍⬛	чёрная кошка кот	black cat large square
+🦁	лев	lion
+🐯	тигр морда	tiger
+🐅	тигр	tiger
+🐆	леопард	leopard
+🐴	лошадь конь морда	horse
+🫎	лось	moose
+🫏	осёл ишак	donkey
+🐎	лошадь скачет конь	horse
+🦄	единорог	unicorn
+🦓	зебра	zebra
+🦌	олень	deer
+🦬	бизон зубр	bison
+🐮	корова морда	cow
+🐂	бык вол	ox
+🐃	буйвол	water buffalo
+🐄	корова	cow
+🐷	свинья морда	pig
+🐖	свинья	pig
+🐗	кабан	boar
+🐽	пятачок нос	pig nose
+🐏	баран	ram
+🐑	овца	sheep
+🐐	коза козёл лучший	goat
+🐪	верблюд	dromedary camel
+🐫	верблюд два горба	bactrian camel
+🦙	лама альпака	llama
+🦒	жираф	giraffe
+🐘	слон	elephant
+🦣	мамонт	mammoth
+🦏	носорог	rhinoceros
+🦛	бегемот	hippopotamus
+🐭	мышь морда	mouse
+🐁	мышь	mouse
+🐀	крыса	rat
+🐹	хомяк	hamster
+🐰	кролик заяц морда	rabbit
+🐇	кролик заяц	rabbit
+🐿️	бурундук белка	chipmunk
+🦫	бобёр	beaver
+🦔	ёж ёжик	hedgehog
+🦇	летучая мышь	bat
+🐻	медведь	bear
+🐻‍❄️	белый медведь	polar bear snowflake
+🐨	коала	koala
+🐼	панда	panda
+🦥	ленивец	sloth
+🦦	выдра	otter
+🦨	скунс	skunk
+🦘	кенгуру	kangaroo
+🦡	барсук	badger
+🐾	лапы следы	paw prints
+🦃	индейка	turkey
+🐔	курица	chicken
+🐓	петух	rooster
+🐣	цыплёнок вылупился	hatching chick
+🐤	цыплёнок	baby chick
+🐥	цыплёнок	front facing baby chick
+🐦	птица	bird
+🐧	пингвин	penguin
+🕊️	голубь мир	dove peace
+🦅	орёл	eagle
+🦆	утка	duck
+🦢	лебедь	swan
+🦉	сова	owl
+🦤	дронт додо	dodo
+🪶	перо	feather
+🦩	фламинго	flamingo
+🦚	павлин	peacock
+🦜	попугай	parrot
+🐦‍⬛	чёрная птица ворона	black bird crow large square
+🪿	гусь	goose
+🐦‍🔥	феникс жар-птица	phoenix bird fire
+🐸	лягушка жаба	frog
+🐊	крокодил	crocodile
+🐢	черепаха медленно	turtle
+🦎	ящерица	lizard
+🐍	змея питон	snake
+🐲	дракон морда	dragon
+🐉	дракон	dragon
+🦕	динозавр	sauropod
+🦖	динозавр тираннозавр	t rex
+🐳	кит фонтан	spouting whale
+🐋	кит	whale
+🐬	дельфин	dolphin
+🦭	тюлень морж	seal
+🐟	рыба	fish
+🐠	рыбка тропическая	tropical fish
+🐡	рыба фугу	blowfish
+🦈	акула	shark
+🐙	осьминог	octopus
+🐚	ракушка	spiral shell
+🪸	коралл	coral
+🪼	медуза	jellyfish
+🐌	улитка медленно	snail
+🦋	бабочка	butterfly
+🐛	гусеница баг	bug
+🐜	муравей	ant
+🐝	пчела	honeybee
+🪲	жук	beetle
+🐞	божья коровка баг	lady beetle
+🦗	сверчок кузнечик	cricket
+🪳	таракан	cockroach
+🕷️	паук	spider
+🕸️	паутина	spider web
+🦂	скорпион	scorpion
+🦟	комар	mosquito
+🪰	муха	fly
+🪱	червь	worm
+🦠	микроб вирус бактерия	microbe
+💐	букет цветы	bouquet
+🌸	сакура цветок вишня	cherry blossom
+💮	белый цветок	flower
+🪷	лотос	lotus
+🏵️	розетка	rosette
+🌹	роза цветок	rose
+🥀	увядшая роза	wilted flower
+🌺	гибискус цветок	hibiscus
+🌻	подсолнух	sunflower
+🌼	ромашка цветок	blossom
+🌷	тюльпан	tulip
+🪻	гиацинт сирень	hyacinth
+🌱	росток побег	seedling
+🪴	растение горшок	potted plant
+🌲	ёлка дерево лес	evergreen tree
+🌳	дерево	deciduous tree
+🌴	пальма отпуск	palm tree
+🌵	кактус	cactus
+🌾	колос рис пшеница	ear rice
+🌿	трава зелень	herb
+☘️	клевер трилистник	shamrock
+🍀	четырёхлистный клевер удача	four leaf clover
+🍁	кленовый лист осень	maple leaf
+🍂	листья осень	fallen leaf
+🍃	листья ветер	leaf fluttering in wind
+🪹	гнездо	empty nest
+🪺	гнездо яйца	nest eggs
+🍄	гриб мухомор	mushroom
+🪾	голое дерево	leafless tree
+🌑	новолуние луна	new moon
+🌓	луна четверть	first quarter moon
+🌕	полнолуние луна	full moon
+🌒	растущая луна	waxing crescent moon
+🌔	луна прибывает	waxing gibbous moon
+🌖	луна убывает	waning gibbous moon
+🌗	луна последняя четверть	last quarter moon
+🌘	убывающий месяц	waning crescent moon
+🌙	месяц луна ночь	crescent moon
+🌛	месяц лицо	first quarter moon
+🌜	месяц лицо	last quarter moon
+🌚	луна лицо	new moon
+🌝	луна улыбка	full moon
+🌞	солнце лицо	sun
+☀️	солнце ясно	sun rays
+🪐	сатурн планета	ringed planet
+⭐	звезда	star medium
+🌟	звезда сияет	glowing star
+🌠	падающая звезда	shooting star
+🌌	млечный путь космос	milky way
+☁️	облако пасмурно	cloud
+⛅	облачно солнце	sun behind cloud
+⛈️	гроза	thunder cloud rain
+🌤️	солнце облако	sun small cloud
+🌧️	дождь	cloud rain
+🌥️	облако солнце	sun behind cloud
+🌦️	дождь солнце	sun behind cloud rain
+🌨️	снег снегопад	cloud snow
+🌩️	молния гроза	cloud lightning
+🌪️	торнадо смерч	cloud tornado
+🌫️	туман	fog
+🌬️	ветер дует	wind blowing
+🌀	циклон вихрь	cyclone
+🌈	радуга	rainbow
+☂️	зонт	umbrella
+☔	зонт дождь	umbrella rain drops
+⚡	молния быстро ток	lightning fast high voltage
+❄️	снежинка зима	snowflake
+☃️	снеговик зима	snowman
+⛄	снеговик зима	snowman without snow
+☄️	комета	comet
+🌡️	градусник температура погода	thermometer
+🌂	зонт закрытый	closed umbrella
+🔥	огонь жарко круто пожар	fire hot lit
+💧	капля вода	droplet
+🌊	волна море	water wave
+✨	блеск искры волшебство	sparkles
+🌍	земля европа африка мир	earth globe europe africa
+🌎	земля америка мир	earth globe americas
+🌏	земля азия мир	earth globe asia australia
+# food	Food and drink	Еда и напитки
+🍇	виноград	grapes
+🍈	дыня	melon
+🍉	арбуз	watermelon
+🍊	мандарин апельсин	tangerine
+🍋	лимон	lemon
+🍋‍🟩	лайм	lime lemon large green square
+🍌	банан	banana
+🍍	ананас	pineapple
+🥭	манго	mango
+🍎	яблоко красное	red apple
+🍏	яблоко зелёное	green apple
+🍐	груша	pear
+🍑	персик попа	peach butt
+🍒	вишня черешня	cherries
+🍓	клубника	strawberry
+🫐	черника голубика	blueberries
+🥝	киви	kiwifruit
+🍅	помидор томат	tomato
+🫒	оливка маслина	olive
+🥥	кокос	coconut
+🥑	авокадо	avocado
+🍆	баклажан	eggplant aubergine
+🍠	батат сладкий картофель	roasted sweet potato
+🥔	картошка картофель	potato
+🥕	морковь	carrot
+🌽	кукуруза	ear maize
+🌶️	перец острый	hot pepper
+🫑	болгарский перец	bell pepper
+🥒	огурец	cucumber
+🥬	салат зелень	leafy green
+🥦	брокколи	broccoli
+🧄	чеснок	garlic
+🧅	лук	onion
+🥜	арахис орехи	peanuts
+🫘	фасоль бобы	beans
+🌰	каштан	chestnut
+🫚	имбирь	ginger root
+🫛	горох	pea pod
+🫜	корнеплод свёкла репа	root vegetable
+🍞	хлеб	bread
+🥐	круассан	croissant
+🥖	багет	baguette bread
+🫓	лепёшка лаваш	flatbread
+🥨	крендель	pretzel
+🥯	бублик	bagel
+🥞	блины оладьи	pancakes
+🧇	вафля	waffle
+🧀	сыр	cheese wedge
+🍖	мясо на кости	meat on bone
+🍗	куриная ножка	poultry leg
+🥩	стейк мясо	cut meat
+🥓	бекон	bacon
+🍔	бургер гамбургер	hamburger
+🍟	картошка фри	french fries
+🍕	пицца	slice pizza
+🌭	хот-дог	hot dog
+🥪	сэндвич бутерброд	sandwich
+🌮	тако	taco
+🌯	буррито шаурма	burrito
+🫔	тамале	tamale
+🥙	шаурма пита донер	stuffed flatbread
+🧆	фалафель	falafel
+🥚	яйцо	egg
+🍳	яичница завтрак	cooking
+🥘	паэлья сковорода	shallow pan food
+🍲	суп борщ кастрюля	pot food
+🫕	фондю	fondue
+🥣	каша миска хлопья	bowl spoon
+🥗	салат	green salad
+🍿	попкорн кино	popcorn
+🧈	масло	butter
+🧂	соль	salt shaker
+🥫	консервы	canned food
+🍱	бэнто обед	bento box
+🍘	рисовый крекер	rice cracker
+🍙	рисовый шарик онигири	rice ball
+🍚	рис	cooked rice
+🍛	карри	curry rice
+🍜	лапша рамен суп	steaming bowl
+🍝	спагетти паста макароны	spaghetti
+🍢	шашлычок одэн	oden
+🍣	суши роллы	sushi
+🍤	креветка темпура	fried shrimp
+🍥	рыбный рулет	fish cake swirl design
+🥮	лунный пряник	moon cake
+🍡	данго	dango
+🥟	пельмени вареники	dumpling
+🥠	печенье с предсказанием	fortune cookie
+🥡	еда навынос лапша	takeout box
+🦀	краб	crab
+🦞	лобстер омар	lobster
+🦐	креветка	shrimp
+🦑	кальмар	squid
+🦪	устрица	oyster
+🍦	мороженое рожок	soft ice cream
+🍧	фруктовый лёд	shaved ice
+🍨	мороженое	ice cream
+🍩	пончик	doughnut
+🍪	печенье куки	cookie
+🎂	торт день рождения	birthday cake
+🍰	торт пирожное кусочек	shortcake
+🧁	кекс капкейк	cupcake
+🥧	пирог	pie
+🍫	шоколад	chocolate bar
+🍬	конфета	candy
+🍭	леденец	lollipop
+🍮	пудинг желе	custard
+🍯	мёд	honey pot
+🍼	бутылочка молоко	baby bottle
+🥛	молоко стакан	glass milk
+☕	кофе чай	hot beverage
+🫖	чайник чай	teapot
+🍵	чай зелёный	teacup without handle
+🍶	саке	sake bottle cup
+🍾	шампанское праздник	bottle popping cork
+🍷	вино бокал	wine glass
+🍸	коктейль мартини	cocktail glass
+🍹	коктейль тропический	tropical drink
+🍺	пиво	beer mug
+🍻	пиво чокаемся	clinking beer mugs
+🥂	бокалы чокаемся шампанское	clinking glasses
+🥃	виски стакан	tumbler glass
+🫗	наливаю	pouring liquid
+🥤	стакан трубочка газировка	cup straw
+🧋	бабл ти чай	bubble tea
+🧃	сок коробка	beverage box
+🧉	мате	mate drink
+🧊	лёд кубик	ice cube
+🥢	палочки	chopsticks
+🍽️	тарелка вилка нож обед	fork knife plate
+🍴	вилка нож	fork knife
+🥄	ложка	spoon
+🔪	нож кухня	hocho
+🫙	банка	jar
+# activity	Activities	Занятия и спорт
+🎃	тыква хэллоуин	jack o lantern
+🎄	ёлка новый год рождество	christmas tree
+🎆	салют фейерверк	fireworks
+🎇	бенгальский огонь	firework sparkler
+🧨	петарда динамит	firecracker
+🎈	шарик праздник	balloon
+🎉	ура праздник хлопушка поздравляю	party tada congrats popper
+🎊	конфетти праздник	confetti ball
+🎋	танабата	tanabata tree
+🎍	бамбук кадомацу	pine decoration
+🎎	куклы	japanese dolls
+🎏	карпы флаг	carp streamer
+🎐	колокольчик ветер	wind chime
+🎑	луна праздник	moon viewing ceremony
+🧧	красный конверт	red gift envelope
+🎀	бант	ribbon
+🎁	подарок	gift present wrapped
+🎗️	ленточка	reminder ribbon
+🎟️	билеты	admission tickets
+🎫	билет	ticket
+🎖️	медаль военная	military medal
+🏆	кубок победа приз	trophy
+🏅	медаль спорт	sports medal
+🥇	золото первое место медаль	first place medal
+🥈	серебро второе место медаль	second place medal
+🥉	бронза третье место медаль	third place medal
+⚽	футбол мяч	soccer ball
+⚾	бейсбол	baseball
+🥎	софтбол	softball
+🏀	баскетбол	basketball hoop
+🏐	волейбол	volleyball
+🏈	американский футбол	american football
+🏉	регби	rugby football
+🎾	теннис	tennis racquet ball
+🥏	фрисби	flying disc
+🎳	боулинг	bowling
+🏏	крикет	cricket bat ball
+🏑	хоккей на траве	field hockey stick ball
+🏒	хоккей клюшка	ice hockey stick puck
+🥍	лакросс	lacrosse stick ball
+🏓	пинг-понг настольный теннис	table tennis paddle ball
+🏸	бадминтон	badminton racquet shuttlecock
+🥊	бокс перчатка	boxing glove
+🥋	карате кимоно	martial arts uniform
+🥅	ворота	goal net
+⛳	гольф	flag in hole
+⛸️	коньки каток	ice skate
+🎣	рыбалка удочка	fishing pole fish
+🤿	дайвинг маска	diving mask
+🎽	майка бег	running shirt sash
+🎿	лыжи	ski boot
+🛷	санки	sled
+🥌	кёрлинг	curling stone
+🎯	цель дартс в точку	direct hit
+🪀	йо-йо	yo
+🪁	воздушный змей	kite
+🎱	бильярд	billiards
+🔮	хрустальный шар гадание будущее	crystal ball
+🪄	волшебная палочка магия	magic wand
+🎮	игра геймпад приставка	video game
+🕹️	джойстик игра	joystick
+🎰	казино слоты автомат	slot machine
+🎲	кубик кости игра	game die
+🧩	пазл головоломка	jigsaw puzzle piece
+🧸	мишка плюшевый игрушка	teddy bear
+🪅	пиньята	pinata
+🪩	диско шар	mirror ball
+🪆	матрёшка	nesting dolls
+♠️	пики карты	spade suit
+♥️	черви карты	suit heart card
+♦️	бубны карты	diamond suit
+♣️	трефы карты	club suit
+♟️	шахматы пешка	chess pawn
+🃏	джокер карта	playing card joker
+🀄	маджонг	mahjong tile red dragon
+🎴	карты ханафуда	flower playing cards
+🎭	театр маски	performing arts
+🖼️	картина рамка	frame picture
+🎨	палитра краски рисование	artist palette
+🧵	нитка шитьё	spool thread
+🪡	иголка шитьё	sewing needle
+🧶	клубок пряжа вязание	ball yarn
+🪢	узел	knot
+🏇	скачки жокей	horse racing
+⛷️	лыжник	skier
+🏂	сноуборд	snowboarder
+🏌️	гольфист	golfer
+🏄	сёрфинг	surfer
+🚣	гребля лодка	rowboat
+🏊	плавание пловец	swimmer
+⛹️	баскетболист	person ball
+🏋️	штанга тяжёлая атлетика качалка	weight lifter
+🚴	велосипедист	bicyclist
+🚵	горный велосипед	mountain bicyclist
+🤸	колесо гимнастика	person doing cartwheel
+🤼	борьба	wrestlers
+🤽	водное поло	water polo
+🤾	гандбол	handball
+🤹	жонглирую	juggling
+🧗	скалолаз	person climbing
+🪂	парашют	parachute
+🤺	фехтование	fencer
+🎪	цирк шатёр	circus tent
+🎤	микрофон караоке	microphone
+🎙️	студийный микрофон подкаст	studio microphone
+🎚️	ползунок микшер	level slider
+🎛️	ручки пульт	control knobs
+🎧	наушники музыка	headphone
+🎼	ноты	musical score
+🎵	нота музыка	musical note
+🎶	ноты музыка	multiple musical notes
+🎷	саксофон	saxophone
+🪗	аккордеон гармонь баян	accordion
+🎸	гитара	guitar
+🎹	пианино клавиши синтезатор	musical keyboard
+🎺	труба	trumpet
+🎻	скрипка	violin
+🪕	банджо	banjo
+🥁	барабан	drum drumsticks
+🪘	джембе барабан	long drum
+🪇	маракасы	maracas
+🪈	флейта	flute
+🪉	арфа	harp
+🎦	кино	cinema
+🎬	хлопушка кино съёмка	clapper board
+# travel	Travel and places	Путешествия и места
+🚗	машина авто	automobile
+🚕	такси	taxi
+🚙	внедорожник машина	recreational vehicle
+🚌	автобус	bus
+🚎	троллейбус	trolleybus
+🏎️	гонка болид формула	racing car
+🚓	полиция машина	police car
+🚑	скорая помощь	ambulance
+🚒	пожарная машина	fire engine
+🚐	микроавтобус маршрутка	minibus
+🛻	пикап	pickup truck
+🚚	грузовик доставка	delivery truck
+🚛	фура грузовик	articulated lorry
+🚜	трактор	tractor
+🦼	электроколяска	motorized wheelchair
+🦽	инвалидная коляска	manual wheelchair
+🛴	самокат	scooter
+🚲	велосипед	bicycle
+🛵	мопед скутер	motor scooter
+🏍️	мотоцикл	racing motorcycle
+🛺	тук-тук	auto rickshaw
+🛹	скейтборд	skateboard
+🛼	ролики	roller skate
+🚨	мигалка тревога сирена	police cars revolving light
+🚔	полиция	oncoming police car
+🚍	автобус	oncoming bus
+🚘	машина	oncoming automobile
+🚖	такси	oncoming taxi
+🛞	колесо шина	wheel
+🚡	канатная дорога	aerial tramway
+🚠	канатка	mountain cableway
+🚟	подвесная дорога	suspension railway
+🚃	вагон	railway car
+🚋	трамвай	tram car
+🚞	горная железная дорога	mountain railway
+🚝	монорельс	monorail
+🚄	скоростной поезд	high speed train
+🚅	поезд пуля	high speed train bullet nose
+🚈	городской поезд	light rail
+🚂	паровоз поезд	steam locomotive
+🚆	поезд электричка	train
+🚇	метро	metro
+🚊	трамвай	tram
+🚉	станция вокзал	station
+✈️	самолёт полёт	airplane
+🛫	взлёт вылет	airplane departure
+🛬	посадка прилёт	airplane arriving
+🛩️	самолёт маленький	small airplane
+💺	место кресло	seat
+🛰️	спутник	satellite
+🚀	ракета космос запуск быстро	rocket launch
+🛸	летающая тарелка нло	flying saucer
+🚁	вертолёт	helicopter
+🛶	каноэ байдарка	canoe
+⛵	парусник яхта	sailboat
+🚤	катер	speedboat
+🛥️	яхта моторная	motor boat
+🛳️	лайнер круиз	passenger ship
+⛴️	паром	ferry
+🚢	корабль	ship
+⚓	якорь	anchor
+🛟	спасательный круг	ring buoy
+🪝	крюк	hook
+⛽	заправка бензин	fuel pump
+🛑	стоп знак	octagonal
+🚧	ремонт ограждение стройка	construction
+🚦	светофор	vertical traffic light
+🚥	светофор	horizontal traffic light
+🚏	остановка	bus stop
+🗺️	карта мира	world map
+🗿	моаи каменное лицо	moyai
+🗽	статуя свободы	statue liberty
+🗼	башня токио	tokyo tower
+🏰	замок	european castle
+🏯	японский замок	japanese castle
+🏟️	стадион	stadium
+🎡	колесо обозрения	ferris wheel
+🎢	американские горки	roller coaster
+🎠	карусель	carousel horse
+⛲	фонтан	fountain
+🏞️	национальный парк	national park
+⛱️	пляжный зонт	umbrella on ground
+🏖️	пляж отпуск море	beach umbrella
+🏝️	остров	desert island
+🏜️	пустыня	desert
+🌋	вулкан	volcano
+⛰️	гора	mountain
+🏔️	гора снег	snow capped mountain
+🗾	карта японии	silhouette japan
+🗻	фудзи гора	mount fuji
+🏕️	кемпинг поход палатка	camping
+⛺	палатка	tent
+🛖	хижина	hut
+🏠	дом	house building
+🏡	дом сад дача	house garden
+🏘️	дома посёлок	house buildings
+🏚️	заброшенный дом	derelict house building
+🏗️	стройка кран	building construction
+🏭	завод фабрика	factory
+🏢	офис здание	office building
+🏬	универмаг торговый центр	department store
+🏣	почта	japanese post office
+🏤	почта европа	european post office
+🏥	больница	hospital
+🏦	банк	bank
+🏨	отель гостиница	hotel
+🏪	магазин	convenience store
+🏫	школа	school
+🏩	отель любви	love hotel
+💒	свадьба церковь	wedding
+🏛️	классическое здание музей	classical building
+⛪	церковь	church
+🕌	мечеть	mosque
+🕍	синагога	synagogue
+🛕	индуистский храм	hindu temple
+🕋	кааба	kaaba
+⛩️	синтоистские ворота	shinto shrine
+🛤️	рельсы железная дорога	railway track
+🛣️	шоссе дорога трасса	motorway
+🌅	рассвет море	sunrise
+🌄	рассвет горы	sunrise over mountains
+🌇	закат город	sunset over buildings
+🌆	вечер город	cityscape at dusk
+🏙️	город небоскрёбы	cityscape
+🌃	ночь город	night stars
+🌉	мост ночь	bridge at night
+♨️	горячий источник	hot springs
+🌁	туман мост	foggy
+💈	барбершоп парикмахерская	barber pole
+🧭	компас	compass
+🏺	амфора кувшин	amphora
+🧱	кирпич стена	brick
+🪨	камень	rock
+🪵	дерево брёвна дрова	wood
+🛎️	звонок отель	bellhop bell
+🛢️	бочка нефть	oil drum
+🧳	чемодан багаж	luggage
+⌛	песочные часы время вышло	hourglass
+⏳	песочные часы жду	hourglass flowing sand
+⌚	часы наручные	watch
+⏰	будильник	alarm clock
+⏱️	секундомер	stopwatch
+⏲️	таймер	timer clock
+🕰️	часы каминные	mantelpiece clock
+🕛	двенадцать часов время	clock twelve oclock
+🕒	три часа время	clock three oclock
+🕐	час время	clock one oclock
+🕑	два часа время	clock two oclock
+🕓	четыре часа время	clock four oclock
+🕔	пять часов время	clock five oclock
+🕖	семь часов время	clock seven oclock
+🕗	восемь часов время	clock eight oclock
+🕙	десять часов время	clock ten oclock
+🕚	одиннадцать часов время	clock eleven oclock
+🕕	шесть часов время	clock six oclock
+🕘	девять часов время	clock nine oclock
+# objects	Objects	Предметы
+📱	телефон смартфон мобильный	mobile phone
+📲	телефон звонок стрелка	mobile phone rightwards arrow at left
+☎️	телефон	telephone
+📞	трубка телефон	telephone receiver
+📟	пейджер	pager
+📠	факс	fax machine
+💻	ноутбук компьютер	personal computer
+🖥️	компьютер монитор	desktop computer
+🖨️	принтер	printer
+⌨️	клавиатура	keyboard
+🖱️	мышь компьютер	three button mouse
+🖲️	трекбол	trackball
+💽	минидиск	minidisc
+💾	дискета сохранить	floppy disk
+💿	диск	optical disc
+📀	двд диск	dvd
+🧮	счёты	abacus
+🎥	кинокамера	movie camera
+🎞️	плёнка кадры	film frames
+📽️	кинопроектор	film projector
+📺	телевизор	television
+📷	фотоаппарат фото	camera
+📸	фото вспышка	camera flash
+📹	видеокамера	video camera
+📼	кассета видео	videocassette
+🔍	лупа поиск искать	left pointing magnifying glass
+🔎	лупа поиск искать	right pointing magnifying glass
+🕯️	свеча	candle
+💡	идея лампочка	idea bulb electric light
+🔦	фонарик	electric torch
+🏮	фонарь красный	izakaya lantern
+🪔	лампада	diya lamp
+📔	тетрадь	notebook decorative cover
+📕	книга закрытая	closed book
+📖	книга открытая читаю	open book
+📗	книга зелёная	green book
+📘	книга синяя	blue book
+📙	книга оранжевая	orange book
+📚	книги учёба	books
+📓	блокнот	notebook
+📒	гроссбух	ledger
+📃	страница	page curl
+📜	свиток	scroll
+📄	документ страница файл	page facing up
+📰	газета новости	newspaper
+🗞️	газета	rolled up newspaper
+📑	закладки	bookmark tabs
+🔖	закладка	bookmark
+🏷️	ярлык бирка цена	label
+💰	деньги мешок	money bag
+🪙	монета	coin
+💴	йены деньги	banknote yen
+💵	доллары деньги	banknote dollar
+💶	евро деньги	banknote euro
+💷	фунты деньги	banknote pound
+💸	деньги улетают трата	money wings
+💳	карта банковская оплата	credit card
+🧾	чек квитанция	receipt
+💱	обмен валют	currency exchange
+💲	доллар знак	dollar
+💹	график рост курс	chart upwards trend yen
+✉️	письмо конверт почта	envelope
+📧	электронная почта письмо	e mail
+📨	входящее письмо	incoming envelope
+📩	письмо стрелка	envelope downwards arrow above
+📤	исходящие отправить	outbox tray
+📥	входящие загрузить	inbox tray
+📦	посылка коробка пакет	package
+📫	почтовый ящик	closed mailbox raised flag
+📪	почтовый ящик пустой	closed mailbox lowered flag
+📬	почтовый ящик письмо	open mailbox raised flag
+📭	почтовый ящик открыт	open mailbox lowered flag
+📮	почтовый ящик	postbox
+🗳️	голосование урна	ballot box
+✏️	карандаш	pencil
+✒️	перо ручка	nib
+🖋️	перьевая ручка	lower left fountain pen
+🖊️	ручка	lower left ballpoint pen
+🖌️	кисть	lower left paintbrush
+🖍️	мелок	lower left crayon
+📝	заметка запись пишу	memo
+💼	портфель работа	briefcase
+📁	папка	file folder
+📂	папка открытая	open file folder
+🗂️	картотека	card index dividers
+📅	календарь дата	calendar
+📆	календарь отрывной	tear off calendar
+🗒️	блокнот	spiral note pad
+🗓️	календарь	spiral calendar pad
+📇	визитки	card index
+📈	рост график вверх	chart upwards trend
+📉	падение график вниз	chart downwards trend
+📊	диаграмма статистика	bar chart
+📋	список планшет буфер	clipboard
+📌	кнопка закрепить	pushpin
+📍	место метка точка	round pushpin
+📎	скрепка	paperclip
+🖇️	скрепки	linked paperclips
+📏	линейка	straight ruler
+📐	угольник	triangular ruler
+✂️	ножницы вырезать	scissors
+🗃️	коробка картотека	card file box
+🗄️	шкаф архив	file cabinet
+🗑️	корзина мусор удалить	wastebasket
+🔒	замок закрыто	lock
+🔓	замок открыт	open lock
+🔏	замок ручка	lock ink pen
+🔐	замок ключ	closed lock key
+🔑	ключ пароль	key
+🗝️	старый ключ	old key
+🔨	молоток	hammer
+🪓	топор	axe
+⛏️	кирка	pick
+⚒️	молот кирка	hammer pick
+🛠️	инструменты ремонт	hammer wrench
+🗡️	кинжал	dagger knife
+⚔️	мечи битва	crossed swords
+🔫	водяной пистолет	pistol
+🪃	бумеранг	boomerang
+🏹	лук стрела	bow arrow
+🛡️	щит защита	shield
+🪚	пила	carpentry saw
+🔧	гаечный ключ ремонт настройка	wrench
+🪛	отвёртка	screwdriver
+🔩	болт гайка	nut bolt
+⚙️	шестерёнка настройки	gear
+🗜️	тиски сжать	compression
+⚖️	весы суд	scales
+🦯	трость	probing cane
+🔗	ссылка цепь	link
+⛓️‍💥	разорванная цепь	broken chain chains collision
+⛓️	цепи	chains
+🧰	ящик инструментов	toolbox
+🧲	магнит	magnet
+🪜	лестница	ladder
+🪏	лопата	shovel
+⚗️	алхимия колба	alembic
+🧪	пробирка тест	test tube
+🧫	чашка петри	petri dish
+🧬	днк ген	dna double helix
+🔬	микроскоп	microscope
+🔭	телескоп	telescope
+🌐	глобус интернет сайт сеть	globe meridians
+📡	антенна спутник связь	satellite antenna
+💉	шприц укол прививка	syringe
+🩸	кровь капля	drop blood
+💊	таблетка лекарство	pill
+🩹	пластырь	adhesive bandage
+🩼	костыль	crutch
+🩺	стетоскоп врач	stethoscope
+🩻	рентген	x ray
+🚪	дверь выход	door
+🛗	лифт	elevator
+🪞	зеркало	mirror
+🪟	окно	window
+🛏️	кровать	bed
+🛋️	диван	couch lamp
+🪑	стул	chair
+🚽	туалет унитаз	toilet
+🪠	вантуз	plunger
+🚿	душ	shower
+🛁	ванна	bathtub
+🪤	мышеловка	mouse trap
+🪒	бритва	razor
+🧴	лосьон крем	lotion bottle
+🧷	булавка	safety pin
+🧹	метла уборка	broom
+🧺	корзина бельё	basket
+🧻	туалетная бумага	roll paper
+🪣	ведро	bucket
+🧼	мыло	bar soap
+🫧	пузыри	bubbles
+🪥	зубная щётка	toothbrush
+🧽	губка	sponge
+🧯	огнетушитель	fire extinguisher
+🛒	тележка магазин покупки	shopping trolley
+🚬	сигарета курить	smoking
+⚰️	гроб	coffin
+🕳️	дыра яма	hole
+🪦	надгробие	headstone
+⚱️	урна	funeral urn
+🧿	глаз амулет сглаз	nazar amulet
+🪬	хамса	hamsa
+🪧	плакат	placard
+🪪	паспорт удостоверение	identification card
+👓	очки	eyeglasses
+🕶️	тёмные очки	dark sunglasses
+🥽	защитные очки	goggles
+🥼	халат	lab coat
+🦺	жилет	safety vest
+👔	рубашка галстук	necktie
+👕	футболка	t shirt
+👖	джинсы	jeans
+🧣	шарф	scarf
+🧤	перчатки	gloves
+🧥	пальто куртка	coat
+🧦	носки	socks
+👗	платье	dress
+👘	кимоно	kimono
+🥻	сари	sari
+🩱	купальник	one piece swimsuit
+🩲	плавки трусы	briefs
+🩳	шорты	shorts
+👙	бикини	bikini
+👚	блузка	womans clothes
+🪭	веер	folding hand fan
+👛	кошелёк	purse
+👜	сумка	handbag
+👝	клатч	pouch
+🛍️	пакеты покупки шопинг	shopping bags
+🎒	рюкзак школа	school satchel
+🩴	шлёпанцы тапки	thong sandal
+👞	туфли мужские	mans shoe
+👟	кроссовки	athletic shoe
+🥾	ботинки поход	hiking boot
+🥿	балетки	flat shoe
+👠	туфли каблук	high heeled shoe
+👡	босоножки	womans sandal
+🩰	пуанты балет	ballet shoes
+👢	сапоги	womans boots
+🪮	расчёска	hair pick
+👑	корона	crown
+👒	шляпа женская	womans hat
+🎩	цилиндр шляпа	top hat
+🎓	выпускной шапка учёба	graduation cap
+🧢	кепка	billed cap
+🪖	каска военная	military helmet
+⛑️	каска спасатель	helmet cross
+📿	чётки	prayer beads
+💄	помада	lipstick
+💍	кольцо свадьба	ring
+💎	алмаз бриллиант	gem stone
+🔇	без звука	speaker cancellation stroke
+🔈	звук тихо	speaker
+🔉	звук	speaker one sound wave
+🔊	громко звук	speaker three sound waves
+📢	громкоговоритель объявление	public address loudspeaker
+📣	рупор	cheering megaphone
+📯	рожок	postal horn
+🔔	колокольчик уведомление	bell
+🔕	без уведомлений	bell cancellation stroke
+📻	радио	radio
+🔋	батарея заряд	battery
+🪫	разряжено батарея	low battery
+🔌	вилка розетка зарядка	electric plug
+# symbols	Hearts and signs	Сердца и знаки
+❤️	сердце красное люблю любовь	heart red love
+🩷	сердце розовое	pink heart
+🧡	сердце оранжевое	orange heart
+💛	сердце жёлтое	yellow heart
+💚	сердце зелёное	green heart
+💙	сердце синее	blue heart
+🩵	сердце голубое	light blue heart
+💜	сердце фиолетовое	purple heart
+🖤	сердце чёрное	heart
+🩶	сердце серое	grey heart
+🤍	сердце белое	heart
+🤎	сердце коричневое	brown heart
+💔	разбитое сердце	broken heart
+❤️‍🔥	сердце в огне страсть	heart on fire
+❤️‍🩹	сердце заживает	mending heart adhesive bandage
+❣️	сердце восклицание	heart exclamation mark ornament
+💕	два сердца любовь	two hearts
+💞	сердца кружатся	revolving hearts
+💓	сердце бьётся	beating heart
+💗	сердце растёт	growing heart
+💖	сердце сияет	sparkling heart
+💘	сердце стрела купидон	heart arrow
+💝	сердце подарок лента	heart ribbon
+💟	сердце знак	heart decoration
+💌	любовное письмо	love letter
+✅	галочка готово да сделано	check done yes mark
+☑️	галочка отмечено	ballot box check
+✔️	галочка да	check mark
+❌	нет крестик отмена ошибка	cross no wrong mark
+❎	крестик	negative squared cross mark
+✖️	умножить	multiplication x
+➕	плюс	plus
+➖	минус	minus
+➗	разделить	division
+🟰	равно	equals
+♾️	бесконечность	permanent paper
+❓	вопрос	question mark ornament
+❔	вопрос белый	question mark ornament
+❗	восклицательный знак внимание важно	exclamation mark
+❕	восклицание белое	exclamation mark ornament
+‼️	два восклицательных	double exclamation mark
+⁉️	восклицание вопрос	exclamation question mark
+〰️	волна	wavy dash
+⚠️	внимание осторожно предупреждение	warning
+🚸	осторожно дети	children crossing
+⛔	стоп нельзя въезд запрещён	no entry
+🚫	запрещено нельзя	no entry
+🚳	без велосипедов	no bicycles
+🚭	не курить	no smoking
+🚯	не мусорить	do not litter
+🚱	не питьевая	non potable water
+🚷	проход запрещён	no pedestrians
+📵	без телефонов	no mobile phones
+🔞	восемнадцать плюс	no one under eighteen
+☢️	радиация	radioactive
+☣️	биологическая опасность	biohazard
+⬆️	стрелка вверх	upwards arrow
+↗️	стрелка вверх вправо	north east arrow
+➡️	стрелка вправо	rightwards arrow
+↘️	стрелка вниз вправо	south east arrow
+⬇️	стрелка вниз	downwards arrow
+↙️	стрелка вниз влево	south west arrow
+⬅️	стрелка влево	leftwards arrow
+↖️	стрелка вверх влево	north west arrow
+↕️	стрелки вверх вниз	up down arrow
+↔️	стрелки влево вправо	left right arrow
+↩️	ответить назад стрелка	leftwards arrow hook
+↪️	переслать вперёд стрелка	rightwards arrow hook
+⤴️	стрелка изгиб вверх	arrow pointing rightwards then curving upwards
+⤵️	стрелка изгиб вниз	arrow pointing rightwards then curving downwards
+🔃	обновить по кругу	clockwise downwards upwards open circle arrows
+🔄	обновить повтор	anticlockwise downwards upwards open circle arrows
+🔙	назад	back leftwards arrow above
+🔚	конец	end leftwards arrow above
+🔛	включено	on exclamation mark left right arrow above
+🔜	скоро	soon rightwards arrow above
+🔝	вверх топ	top upwards arrow above
+🛐	место молитвы	place worship
+⚛️	атом наука	atom
+🕉️	ом	om
+🔯	шестиконечная звезда	six pointed star middle dot
+✡️	звезда давида	star david
+☸️	колесо дхармы	wheel dharma
+☯️	инь ян	yin yang
+✝️	крест	latin cross
+☦️	православный крест	orthodox cross
+☪️	полумесяц ислам	star crescent
+☮️	мир знак	peace
+🕎	менора	menorah nine branches
+♈	овен	aries
+♉	телец	taurus
+♊	близнецы	gemini
+♋	рак	cancer
+♌	лев знак	leo
+♍	дева	virgo
+♎	весы знак	libra
+♏	скорпион знак	scorpius
+♐	стрелец	sagittarius
+♑	козерог	capricorn
+♒	водолей	aquarius
+⛎	змееносец	ophiuchus
+♓	рыбы знак	pisces
+🔀	перемешать	twisted rightwards arrows
+🔁	повтор	clockwise rightwards leftwards open circle arrows
+🔂	повтор один	clockwise rightwards leftwards open circle arrows circled one overlay
+▶️	играть воспроизвести	right pointing triangle
+⏩	вперёд перемотка	right pointing double triangle
+⏭️	следующий	right pointing double triangle vertical bar
+⏯️	играть пауза	right pointing triangle double vertical bar
+◀️	назад	left pointing triangle
+⏫	быстро вверх	up pointing double triangle
+⏬	быстро вниз	down pointing double triangle
+🔼	вверх кнопка	up pointing small red triangle
+🔽	вниз кнопка	down pointing small red triangle
+⏪	назад перемотка	left pointing double triangle
+⏮️	предыдущий	left pointing double triangle vertical bar
+⏸️	пауза	double vertical bar
+⏹️	стоп	square stop
+⏺️	запись	circle record
+⏏️	извлечь	eject
+🔅	яркость меньше	low brightness
+🔆	яркость больше	high brightness
+📶	связь сигнал сеть	antenna bars
+📳	вибрация	vibration mode
+📴	телефон выключен	mobile phone off
+♀️	женский	female
+♂️	мужской	male
+⚧️	трансгендер	male stroke female
+⚕️	медицина	staff aesculapius
+♻️	переработка	universal recycling
+⚜️	лилия	fleur de lis
+🔱	трезубец	trident emblem
+📛	бейдж имя	name badge
+🔰	новичок	japanese beginner
+⭕	круг красный	large circle
+➰	петля	curly loop
+➿	двойная петля	double curly loop
+〽️	песня знак	part alternation mark
+✳️	звёздочка	eight spoked asterisk
+✴️	звезда восемь	eight pointed star
+🗯️	злая речь	right anger bubble
+❇️	искра	sparkle
+©️	копирайт авторское право	copyright
+®️	зарегистрировано	registered
+™️	торговая марка	trade mark
+#️⃣	решётка хэштег	number
+*️⃣	звёздочка клавиша	asterisk
+0️⃣	ноль цифра	digit zero
+1️⃣	один цифра	digit one
+2️⃣	два цифра	digit two
+3️⃣	три цифра	digit three
+4️⃣	четыре цифра	digit four
+5️⃣	пять цифра	digit five
+6️⃣	шесть цифра	digit six
+7️⃣	семь цифра	digit seven
+8️⃣	восемь цифра	digit eight
+9️⃣	девять цифра	digit nine
+🔟	десять цифра	keycap ten
+🔠	буквы заглавные	input latin capital letters
+🔡	буквы строчные	input latin small letters
+🔢	цифры	input numbers
+🔣	символы	input symbols
+🔤	буквы латинские	input latin letters
+🆗	ок	squared ok
+🆒	круто	squared cool
+🆕	новое	squared new
+🆓	бесплатно	squared free
+🆘	помощь спасите сос	squared sos
+🆙	вверх	squared up exclamation mark
+🆚	против	squared vs
+ℹ️	информация	information source
+🆎	группа крови аб	negative squared ab
+🆑	очистить	squared cl
+🆖	не годится	squared ng
+㊙️	секрет японский	circled ideograph secret
+㊗️	поздравляю японский	circled ideograph congratulation
+🆔	айди	squared id
+🅰️	группа крови а	negative squared latin capital letter
+🅱️	группа крови б	negative squared latin capital letter b
+🅾️	группа крови о	negative squared latin capital letter o
+🅿️	парковка	negative squared latin capital letter p
+🚹	мужской туалет	mens
+🚺	женский туалет	womens
+🚻	туалет	restroom
+🚼	ребёнок знак	baby
+🚾	туалет	water closet
+🛂	паспортный контроль	passport control
+🛃	таможня	customs
+🛄	багаж	baggage claim
+🛅	камера хранения	left luggage
+🏧	банкомат	automated teller machine
+♿	инвалид коляска	wheelchair
+🚮	мусор	put litter in its place
+🚰	питьевая вода	potable water
+🛜	вайфай беспроводная сеть	wireless
+🔴	красный круг	large red circle
+🟠	оранжевый круг	large orange circle
+🟡	жёлтый круг	large yellow circle
+🟢	зелёный круг	large green circle
+🔵	синий круг	large blue circle
+🟣	фиолетовый круг	large purple circle
+🟤	коричневый круг	large brown circle
+⚫	чёрный круг	medium circle
+⚪	белый круг	medium circle
+🟥	красный квадрат	large red square
+🟧	оранжевый квадрат	large orange square
+🟨	жёлтый квадрат	large yellow square
+🟩	зелёный квадрат	large green square
+🟦	синий квадрат	large blue square
+🟪	фиолетовый квадрат	large purple square
+🟫	коричневый квадрат	large brown square
+⬛	чёрный квадрат	large square
+⬜	белый квадрат	large square
+🔶	оранжевый ромб	large orange diamond
+🔷	синий ромб	large blue diamond
+🔸	оранжевый ромб маленький	small orange diamond
+🔹	синий ромб маленький	small blue diamond
+🔺	красный треугольник вверх	up pointing red triangle
+🔻	красный треугольник вниз	down pointing red triangle
+💠	ромб точка	diamond shape dot inside
+🔘	радиокнопка	radio button
+🔳	белая кнопка	square button
+🔲	чёрная кнопка	square button
+🏁	финиш флаг	chequered flag
+🚩	красный флаг тревожный знак	triangular flag on post
+🎌	флаги японии	crossed flags
+🏴	чёрный флаг	waving flag
+🏳️	белый флаг сдаюсь	waving flag
+🏳️‍🌈	радужный флаг	rainbow flag pride waving
+🏴‍☠️	пиратский флаг	pirate flag waving skull crossbones

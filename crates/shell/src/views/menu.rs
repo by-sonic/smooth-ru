@@ -248,6 +248,10 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v
         }
+        Menu::Tone(sign) => {
+            let line = |t: u8| i(if st.emoji.tone == t { g::CHECK } else { NONE }, &format!("{}  {}", smooth_core::emoji::toned(sign, t), super::emoji::tone_name(t)), Act::EmojiTone(sign, t));
+            (0..=smooth_core::emoji::TONES).map(line).chain([None, i(g::COPY, tr("Only copy"), Act::EmojiCopy(sign))]).collect()
+        }
         Menu::Corner(w) => {
             let (now, w) = (st.cfg.corners.does(*w), *w);
             let line = |d: Deed| i(if now == d { g::CHECK } else { NONE }, super::settings::deed_name(d), Act::Set(std::rc::Rc::new(move |c: &mut Config| *c.corners.of(w) = d)));

@@ -269,6 +269,20 @@ impl Shared {
         }
     }
     /// Width and height of one line, or of a wrapped paragraph.
+    /// Which of these emoji this Windows cannot draw: too new ones, and those it would show as the parts they are made of.
+    pub fn cannot_draw(&self, all: impl Iterator<Item = &'static str>) -> Vec<&'static str> {
+        let font = || unsafe {
+            let mut c = None;
+            self.dwrite.GetSystemFontCollection(&mut c, false).ok()?;
+            let (c, mut i, mut ok) = (c?, 0, BOOL::default());
+            c.FindFamilyName(windows::core::w!("Segoe UI Emoji"), &mut i, &mut ok).ok()?;
+            c.GetFontFamily(i).ok()?.GetFont(0).ok()
+        };
+        let Some(font) = font() else { return vec![] };
+        let one = self.measure("😀", 20.0, 400, None).0;
+        let has = |c: char| matches!(c, '\u{200d}' | '\u{fe0f}' | '\u{20e3}') || c.is_ascii() || unsafe { font.HasCharacter(c as u32) }.is_ok_and(|h| h.as_bool());
+        all.filter(|e| !e.chars().all(has) || e.contains('\u{200d}') && self.measure(e, 20.0, 400, None).0 > one * 1.5).collect()
+    }
     pub fn measure(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> (f32, f32) {
         self.measured(text, size, weight, wrap, self.zero.get())
     }
@@ -667,6 +681,24 @@ impl<'a> Painter<'a> {
     /// How high the text gets when it is broken into lines of this width.
     pub fn height(&self, s: &str, size: f32, weight: u16, w: f32) -> f32 {
         self.gfx.shared.measured(s, size, weight, Some(w), self.zero()).1
+    }
+    /// An emoji, centred in `a`. Always the coloured one, also where the typeface of the texts has a plain sign for it.
+    pub fn emoji(&self, sign: &str, a: Rect, size: f32) {
+        if !self.sees(a) {
+            return;
+        }
+        let Some(b) = self.brush(Color::BLACK) else { return };
+        let grow = self.at(a).inset(-size, -size);
+        unsafe {
+            let sh = &self.gfx.shared;
+            let f = sh.dwrite.CreateTextFormat(windows::core::w!("Segoe UI Emoji"), None, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, windows::core::w!(""));
+            let Ok(f) = f else { return };
+            let _ = f.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            let _ = f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            let _ = f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            let text: Vec<u16> = sign.encode_utf16().collect();
+            self.dc.DrawText(&text, &f, &r(grow), &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, DWRITE_MEASURING_MODE_NATURAL);
+        }
     }
     /// A glyph from the system icon font, centred in `a`.
     pub fn icon(&self, glyph: char, a: Rect, size: f32, col: Color) {
