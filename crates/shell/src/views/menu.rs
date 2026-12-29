@@ -3,7 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{AtRest, Bar, Calendar, Config, DateShows, Detail, Engine};
+use smooth_core::config::{AtRest, Bar, Calendar, Config, DateShows, Deed, Detail, Engine};
 use smooth_core::i18n::tr;
 use smooth_core::jumps;
 use smooth_core::removal::{self, Remove};
@@ -247,6 +247,12 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 i(g::HIDE, tr("Show desktop"), Act::ShowDesktop),
             ]);
             v
+        }
+        Menu::Corner(w) => {
+            let (now, w) = (st.cfg.corners.does(*w), *w);
+            let line = |d: Deed| i(if now == d { g::CHECK } else { NONE }, super::settings::deed_name(d), Act::Set(std::rc::Rc::new(move |c: &mut Config| *c.corners.of(w) = d)));
+            let (none, others) = Deed::ALL.split_at(1);
+            none.iter().map(|d| line(*d)).chain([None]).chain(others.iter().map(|d| line(*d))).collect()
         }
         Menu::Screens => {
             let now = st.only().map(|d| &d.key);

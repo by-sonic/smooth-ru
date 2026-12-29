@@ -14,6 +14,7 @@ use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::blink::{Blinks, REST};
 use smooth_core::color::Color;
+use smooth_core::config::Deed;
 use smooth_core::config::{
     Agents, AppsAs, AppsOn, Backing, Config, Corner, DiskShows, Edge, Glass, GpuShows, Hide, Island, MotionSpeed, MotionStyle, Scrolling, Showing, Shows, StartButton, Symbol, TellOn, Theme, Tile,
 };
@@ -88,6 +89,8 @@ pub enum Tick {
     Tip,
     /// The wheel over an app has come to rest.
     Loud,
+    /// See whether the pointer is in a corner of the screen.
+    Corners,
     /// The pointer has rested on the music in the pill.
     Keys,
     /// The next line of the song.
@@ -377,6 +380,8 @@ pub struct App {
     early: bool,
     rooms: taskbar::Rooms,
     visible: bool,
+    /// The pointer in a corner of the screen.
+    at_corner: smooth_core::corners::Corners,
     /// Screens came or went while nobody could see any.
     missed: bool,
     /// How many of `WAKES` are still to come.
@@ -594,6 +599,7 @@ impl App {
             rooms: taskbar::Rooms::now(),
             visible: true,
             missed: false,
+            at_corner: Default::default(),
             wakes: 0,
             looks: 0,
             listening: None,
@@ -670,6 +676,7 @@ impl App {
             a.at(t, now);
         }
         a.look_at_keyboard();
+        a.after(Tick::Corners, 0);
         a.look_for_drives();
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
@@ -1112,6 +1119,7 @@ impl App {
             Tick::Cover => taskbar::cover_again(),
             Tick::Bars => self.look_for_explorer(),
             Tick::Tip => self.show_tip(),
+            Tick::Corners => self.corners(),
             Tick::Loud => {
                 if self.shown.tip.take_if(|p| matches!(p.what, What::Loud(_))).is_some() {
                     self.dirty |= topic::VIEW;
@@ -1408,6 +1416,7 @@ impl App {
                     }
                     self.after(Tick::Display, 0);
                     self.after(Tick::Look, 0);
+                    self.after(Tick::Corners, 0);
                     if self.st.cfg.alerts.any_agents() {
                         self.after(Tick::Agents, 0);
                     }
@@ -2730,6 +2739,48 @@ impl App {
         }
     }
 
+    /// Is the pointer in a corner where something should happen? Goes on for as long as there is such a corner and somebody
+    /// can see it.
+    fn corners(&mut self) {
+        let c = self.st.cfg.corners.clone();
+        if !c.any() || !self.visible {
+            return;
+        }
+        let (p, all) = (util::cursor(), util::monitors());
+        let areas: Vec<_> = all.iter().map(|m| (m.x, m.y, m.x + m.w, m.y + m.h)).collect();
+        self.after(Tick::Corners, smooth_core::corners::Corners::pace(p, &areas).as_millis() as u64);
+        let there = areas.iter().position(|a| (a.0..a.2).contains(&p.0) && (a.1..a.3).contains(&p.1)).map(|n| all[n].id);
+        // A film or a game has the whole screen, its corners too.
+        let theirs = self.game || there.is_some_and(|m| self.covered.contains(&m));
+        let busy = theirs || util::dragging() || win::cursor_confined() || !matches!(self.grab, crate::input::Grab::None);
+        let Some((n, which)) = self.at_corner.step(p, &areas, busy, Duration::from_millis(c.wait as u64), Instant::now()) else { return };
+        let monitor = all[n].id;
+        let open = match c.does(which) {
+            Deed::Nothing => return,
+            Deed::Desktop => return self.act(Act::ShowDesktop, self.keyboard()),
+            Deed::Windows => return self.act(Act::TaskView, self.keyboard()),
+            Deed::Lock => return self.act(Act::Session(Session::Lock), self.keyboard()),
+            Deed::ScreenOff => {
+                self.close(false);
+                if !self.run.hands_off {
+                    util::session::screen_off();
+                }
+                return;
+            }
+            Deed::Start => What::Start,
+            Deed::Home => What::Home,
+            Deed::Quick => What::Quick(Quick::Main),
+            Deed::Clips => What::Clips,
+        };
+        // On a screen without a bar there is nothing to open it from.
+        let monitor = Some(monitor).filter(|m| self.screens.iter().any(|s| s.m.id == *m));
+        if self.panel() == Some(&open) && !self.soft {
+            self.close(true);
+        } else {
+            self.open(open, monitor, None);
+        }
+    }
+
     /// Step aside on screens where something covers everything; respect the Start and switcher preferences in games.
     pub fn look_around(&mut self) {
         let foreground = wins::foreground();
@@ -3866,6 +3917,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.corners != now.corners {
+            self.after(Tick::Corners, 0);
+        }
         if was.look != now.look || was.general.language != now.general.language || was.bar.round_icons != now.bar.round_icons {
             if (&was.look.font, was.look.mac) != (&now.look.font, now.look.mac) {
                 self.typeface();

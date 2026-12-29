@@ -327,6 +327,7 @@ pub struct Config {
     pub look: Look,
     pub bar: Bar,
     pub desktop: Desktop,
+    pub corners: Corners,
     pub switcher: Switcher,
     pub quick: QuickCfg,
     pub status: Status,
@@ -500,6 +501,44 @@ pub struct Desktop {
 impl Default for Desktop {
     fn default() -> Self {
         Self { tiles: false, folders: false, icon: 0, places: true, paper: String::new(), shade: Shade::Auto }
+    }
+}
+
+choice!(
+    /// What happens in a corner of the screen: nothing, the desktop or all windows are shown, one of our panels opens, the
+    /// computer is locked, or the screen goes off.
+    Deed { Nothing, Desktop, Windows, Start, Home, Quick, Clips, Lock, ScreenOff }
+);
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Corners {
+    pub top_left: Deed,
+    pub top_right: Deed,
+    pub bottom_left: Deed,
+    pub bottom_right: Deed,
+    /// How long the pointer has to stay there, in milliseconds.
+    pub wait: u32,
+}
+impl Default for Corners {
+    fn default() -> Self {
+        Self { top_left: Deed::Nothing, top_right: Deed::Nothing, bottom_left: Deed::Nothing, bottom_right: Deed::Nothing, wait: 250 }
+    }
+}
+impl Corners {
+    pub fn of(&mut self, w: crate::corners::Which) -> &mut Deed {
+        use crate::corners::Which::*;
+        match w {
+            TopLeft => &mut self.top_left,
+            TopRight => &mut self.top_right,
+            BottomLeft => &mut self.bottom_left,
+            BottomRight => &mut self.bottom_right,
+        }
+    }
+    pub fn does(&self, w: crate::corners::Which) -> Deed {
+        *self.clone().of(w)
+    }
+    pub fn any(&self) -> bool {
+        crate::corners::Which::ALL.into_iter().any(|w| self.does(w) != Deed::Nothing)
     }
 }
 
@@ -1466,6 +1505,7 @@ impl Config {
             look: section(&t, "look"),
             bar: section(&t, "bar"),
             desktop: section(&t, "desktop"),
+            corners: section(&t, "corners"),
             switcher: section(&t, "switcher"),
             quick: section(&t, "quick"),
             status: section(&t, "status"),

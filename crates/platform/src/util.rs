@@ -651,6 +651,10 @@ pub fn file_stem(path: &str) -> String {
     std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// Whether a button of the mouse is down now, wherever the pointer is.
+pub fn dragging() -> bool {
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].into_iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
+}
 /// Seconds since the last key press or mouse move.
 pub fn idle_seconds() -> u32 {
     unsafe {
@@ -740,6 +744,24 @@ pub mod session {
             let _ = CloseHandle(t);
             r
         }
+    }
+    /// Everything goes on, only the screens are dark until somebody moves the mouse. So not before it has come to rest.
+    pub fn screen_off() {
+        std::thread::spawn(|| unsafe {
+            let (mut at, mut still) = (super::cursor(), 0);
+            for _ in 0..80 {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                still = if super::cursor() == at { still + 1 } else { 0 };
+                at = super::cursor();
+                if still >= 12 {
+                    break;
+                }
+            }
+            if let Ok(h) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WS_POPUP, 0, 0, 0, 0, None, None, None, None) {
+                SendMessageW(h, WM_SYSCOMMAND, Some(WPARAM(SC_MONITORPOWER as usize)), Some(LPARAM(2)));
+                let _ = DestroyWindow(h);
+            }
+        });
     }
     /// Whether the computer sleeps in Modern Standby. Such a one refuses to be suspended: it sleeps as soon as its screens
     /// are off.

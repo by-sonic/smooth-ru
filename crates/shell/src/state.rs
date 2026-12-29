@@ -111,6 +111,8 @@ pub enum Menu {
     Fonts,
     /// The screens to change the settings for.
     Screens,
+    /// What can happen in a corner of the screen.
+    Corner(smooth_core::corners::Which),
     /// The ways to show the date.
     Date,
     /// The layouts of the keyboard to choose from.

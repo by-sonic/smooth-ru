@@ -7,6 +7,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::art::Paper;
 use smooth_core::config::*;
+use smooth_core::corners::Which;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{capital, english, percent, plural, tr, weekday_alone};
 use smooth_core::release::Version;
@@ -288,6 +289,53 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// A small screen, and at each of its corners what happens there.
+    fn corners(&mut self) {
+        let what = said("Push the pointer into a corner of the screen", "Задвиньте указатель в угол экрана");
+        if !self.wanted(said("Hot corners", "Горячие углы"), what) {
+            return;
+        }
+        let r = self.a.cut_top(172.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        let c = self.ui.c;
+        self.ui.plate(r, ROW_RADIUS, c.card);
+        let mut r = r.inset(ROW_PAD, 14.0);
+        self.ui.center(what, r.cut_bottom(18.0), 12.0, 400, c.faint);
+        r.cut_bottom(8.0);
+        let side = 172.0f32.min(r.w * 0.31);
+        let screen = rect(r.x + side + 22.0, r.y, r.w - 2.0 * side - 44.0, r.h);
+        match self.ui.st.icon(&format!("{}{}", crate::desk::PAPER, self.ui.st.cfg.desktop.paper)).filter(|_| !self.ui.st.cfg.desktop.paper.is_empty()) {
+            Some(b) => self.ui.p.image(&b, screen, 12.0, 1.0),
+            None => self.ui.plate(screen, 12.0, c.track),
+        }
+        self.ui.p.stroke(screen, 12.0, 1.0, c.line);
+        // The bar, so that it is seen at once what this picture shows.
+        let bar = rect(screen.cx() - 34.0, screen.bottom() - 11.0, 68.0, 6.0);
+        self.ui.p.fill(bar, 3.0, c.text.alpha(0.55));
+        for w in Which::ALL {
+            let (left, top) = (matches!(w, Which::TopLeft | Which::BottomLeft), matches!(w, Which::TopLeft | Which::TopRight));
+            let does = self.ui.st.cfg.corners.does(w);
+            let dot = (if left { screen.x } else { screen.right() }, if top { screen.y } else { screen.bottom() });
+            let on = does != Deed::Nothing;
+            let b = rect(if left { r.x } else { r.right() - side }, if top { r.y } else { r.bottom() - 32.0 }, side, 32.0);
+            let ink = if on { c.accent } else { c.faint };
+            // From the words to their corner.
+            let y = b.cy();
+            let (from, to) = if left { (b.right() + 4.0, dot.0) } else { (dot.0, b.x - 4.0) };
+            self.ui.p.fill(rect(from, y - 0.75, to - from, 1.5), 0.75, ink.alpha(if on { 0.9 } else { 0.5 }));
+            let (y0, y1) = (y.min(dot.1), y.max(dot.1));
+            self.ui.p.fill(rect(dot.0 - 0.75, y0, 1.5, y1 - y0), 0.75, ink.alpha(if on { 0.9 } else { 0.5 }));
+            self.ui.p.circle(dot.0, dot.1, if on { 5.0 } else { 3.5 }, ink);
+            let s = self.ui.button(b, None, "", Kind::Normal, Act::Open(What::Menu(Menu::Corner(w))));
+            s.label = deed_name(does).into();
+            s.detail = corner_name(w).into();
+            self.ui.p.icon(g::DOWN, rect(b.right() - 26.0, b.y, 18.0, b.h), 11.0, c.dim);
+            let words = rect(b.x + 12.0, b.y, b.w - 40.0, b.h);
+            self.ui.text(deed_name(does), words, 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+        }
+    }
     fn note(&mut self, s: &str) {
         if self.find.is_some() {
             return;
@@ -298,6 +346,28 @@ impl List<'_, '_, '_> {
         if !self.dry {
             self.ui.para(s, rect(r.x + 4.0, r.y + 4.0, w, h), 12.5, self.ui.c.dim);
         }
+    }
+}
+
+pub fn deed_name(d: Deed) -> &'static str {
+    match d {
+        Deed::Nothing => said("Nothing", "Ничего"),
+        Deed::Desktop => said("Desktop", "Рабочий стол"),
+        Deed::Windows => said("All windows", "Все окна"),
+        Deed::Start => tr("Start"),
+        Deed::Home => tr("Home panel"),
+        Deed::Quick => tr("Quick settings"),
+        Deed::Clips => tr("Clipboard"),
+        Deed::Lock => tr("Lock"),
+        Deed::ScreenOff => said("Turn the screen off", "Погасить экран"),
+    }
+}
+fn corner_name(w: Which) -> &'static str {
+    match w {
+        Which::TopLeft => said("Top left corner", "Левый верхний угол"),
+        Which::TopRight => said("Top right corner", "Правый верхний угол"),
+        Which::BottomLeft => said("Bottom left corner", "Левый нижний угол"),
+        Which::BottomRight => said("Bottom right corner", "Правый нижний угол"),
     }
 }
 
@@ -480,7 +550,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "switcher.this_screen",
         ],
         // What changes Windows has its own way back on that page.
-        Page::Desktop => &["desktop.places", "desktop.shade"],
+        Page::Desktop => &["desktop.places", "desktop.shade", "corners.top_left", "corners.top_right", "corners.bottom_left", "corners.bottom_right", "corners.wait"],
         Page::Home => &[
             "home.media",
             "home.timer",
@@ -1096,6 +1166,15 @@ fn desktop(l: &mut List) {
         picks!(d.shade, desktop.shade; said("By the clock", "По часам") => Shade::Auto, said("Day", "День") => Shade::Light, said("Evening", "Вечер") => Shade::Dark),
     );
     l.button(said("A picture of your own", "Своя картинка"), "", said("Choose…", "Выбрать…"), Act::Desk(DeskAct::OwnPaper));
+    l.section(said("Hot corners", "Горячие углы"));
+    l.corners();
+    if cfg.corners.any() {
+        l.pick(
+            said("Before it happens", "Сколько ждать"),
+            said("So that nothing happens on the way past", "Чтобы не срабатывало мимоходом"),
+            picks!(cfg.corners.wait, corners.wait; said("Not at all", "Сразу") => 0, said("A moment", "Миг") => 250, said("Longer", "Подольше") => 600),
+        );
+    }
     l.section(said("Undo", "Отмена"));
     let what = said("Icons, folders, their size and the wallpaper", "Значки, папки, размер и обои");
     l.button(said("Put everything back", "Вернуть всё как было"), what, said("Put back", "Вернуть"), Act::Desk(DeskAct::Back));

@@ -594,6 +594,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "menu-calendars" => What::Menu(Menu::SecondCalendar),
         "menu-fonts" => What::Menu(Menu::Fonts),
         "menu-screens" => What::Menu(Menu::Screens),
+        "menu-corner" => What::Menu(Menu::Corner(smooth_core::corners::Which::TopLeft)),
         "menu-power" => What::Menu(Menu::Power),
         "menu-bar" => What::Menu(Menu::Bar),
         "menu-date" => What::Menu(Menu::Date),
@@ -635,6 +636,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.drafts.insert(Field::Words, TextBox::new(&t("Back at two")));
                 st.drafts.insert(Field::Find, TextBox::new(tr("Pill")));
                 What::Settings(Page::Islands)
+            }
+            Some(("settings", "corners")) => {
+                let c = &mut st.cfg.corners;
+                (c.top_left, c.bottom_right) = (smooth_core::config::Deed::Windows, smooth_core::config::Deed::Desktop);
+                What::Settings(Page::Desktop)
             }
             Some(("settings", "bar-own")) => {
                 // Islands where nobody but their owner would have put them, seen from the ready-made layout.
