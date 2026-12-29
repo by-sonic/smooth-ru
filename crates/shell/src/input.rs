@@ -1909,9 +1909,12 @@ impl App {
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
                 let to = self.st.switch.get(self.st.selected).copied();
+                let group = to.and_then(|h| self.st.group(h)).map(|g| g.iter().map(|w| w.0).collect::<Vec<_>>());
                 self.end_switch(to.is_none());
-                if let Some(h) = to {
-                    wins::activate(h);
+                match (group, to) {
+                    (Some(all), _) => wins::activate_all(&all),
+                    (None, Some(h)) => wins::activate(h),
+                    _ => {}
                 }
             }
         }
@@ -1957,6 +1960,12 @@ impl App {
         } else if st.cfg.switcher.this_screen {
             list = nearby(list, |h| st.wins.iter().any(|w| w.hwnd == h && w.monitor == self.switch_on));
         }
+        st.groups.clear();
+        if !same && !st.cfg.switcher.no_groups {
+            let found = wins::side_by_side(&stacked);
+            list = smooth_core::pairs::listed(&list, &found, &stacked);
+            st.groups = found.into_iter().map(|g| g.into_iter().map(|h| (h, wins::part_of_screen(h).unwrap_or([0.0, 0.0, 1.0, 1.0]))).collect()).collect();
+        }
         let minimized = list.first().is_some_and(|h| wins::minimized(*h));
         st.selected = begin(&list, &self.recent, minimized, back);
         st.switch = list.clone();
@@ -1988,11 +1997,16 @@ impl App {
         self.cancel(Tick::Switcher);
         keys::SWITCHING.store(false, Relaxed);
         self.st.switch.clear();
+        self.st.groups.clear();
         self.st.pointed = None;
         self.switch_all.clear();
     }
     /// Ask a window to close.
     pub fn close_window(&mut self, h: isize) {
+        // Several at once are not closed by one key.
+        if smooth_core::pairs::group(h).is_some() {
+            return;
+        }
         wins::close(h);
         self.after(Tick::Windows, 200);
         if matches!(self.panel(), Some(What::Windows(_))) {
@@ -2008,8 +2022,12 @@ impl App {
         if !self.switch_all.contains(&h) {
             return;
         }
-        self.switch_all.retain(|x| *x != h);
-        self.st.selected = smooth_core::tasks::leave(&mut self.st.switch, self.st.selected, h);
+        // A group it was in is none any more.
+        let groups: Vec<isize> = self.switch_all.iter().copied().filter(|id| self.st.group(*id).is_some_and(|g| g.iter().any(|w| w.0 == h))).collect();
+        for gone in groups.into_iter().chain([h]) {
+            self.switch_all.retain(|x| *x != gone);
+            self.st.selected = smooth_core::tasks::leave(&mut self.st.switch, self.st.selected, gone);
+        }
         self.dirty |= topic::VIEW;
         if self.switch_all.is_empty() {
             self.end_switch(true);
@@ -2073,7 +2091,8 @@ impl App {
             let mistaken = |o: &str| score_exact(o, &app).or(score_exact(o, &w.title)).is_some();
             q.is_empty() || score(&q, &app).or(score_exact(&q, &w.title)).is_some() || other.as_deref().is_some_and(mistaken)
         };
-        let v: Vec<isize> = self.switch_all.iter().filter(|h| fits(h)).copied().collect();
+        let any = |h: &isize| st.group(*h).is_some_and(|g| g.iter().any(|w| fits(&w.0)));
+        let v: Vec<isize> = self.switch_all.iter().filter(|h| fits(h) || any(h)).copied().collect();
         self.st.switch = v;
         self.st.selected = 0;
         self.dirty |= topic::VIEW | topic::EDIT;

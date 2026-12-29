@@ -35,6 +35,7 @@ pub mod logon;
 pub mod looks;
 pub mod lyrics;
 pub mod night;
+pub mod pairs;
 pub mod procs;
 pub mod qr;
 pub mod quickadd;

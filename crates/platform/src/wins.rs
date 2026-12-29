@@ -320,6 +320,36 @@ pub fn activate(h: isize) {
     }
     front(h);
 }
+/// Bring several windows forward that stand side by side. The first one gets the keyboard, the others come right behind it.
+pub fn activate_all(all: &[isize]) {
+    let Some((first, others)) = all.split_first() else { return };
+    activate(*first);
+    let mut above = hwnd(*first);
+    for w in others.iter().map(|w| hwnd(*w)) {
+        if unsafe { SetWindowPos(w, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) }.is_ok() {
+            above = w;
+        }
+    }
+}
+/// Which of these stand side by side because somebody has put them to the edges of the screen. `all` from the front to the back.
+pub fn side_by_side(all: &[isize]) -> Vec<Vec<isize>> {
+    use smooth_core::pairs::{groups, Placed};
+    let edges = |r: RECT| (r.left, r.top, r.right, r.bottom);
+    let placed: Vec<Placed> = all
+        .iter()
+        .filter(|h| unsafe { IsWindowArranged(hwnd(**h)).as_bool() && !IsIconic(hwnd(**h)).as_bool() })
+        .filter_map(|h| Some(Placed { id: *h, monitor: monitor_of(*h), at: edges(seen(hwnd(*h))?) }))
+        .collect();
+    groups(&placed, crate::taskbar::work_area)
+}
+/// Where a window is on its screen, in parts of the room there is for windows: left, top, width and height.
+pub fn part_of_screen(h: isize) -> Option<[f32; 4]> {
+    let (q, (l, t, r, b)) = (seen(hwnd(h))?, crate::taskbar::work_area(monitor_of(h))?);
+    let (w, high) = ((r - l).max(1) as f32, (b - t).max(1) as f32);
+    let part = |v: i32, from: i32, of: f32| ((v - from) as f32 / of).clamp(0.0, 1.0);
+    let (x, y) = (part(q.left, l, w), part(q.top, t, high));
+    Some([x, y, part(q.right, l, w) - x, part(q.bottom, t, high) - y])
+}
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
     // Bring its open dialog, if there is one.

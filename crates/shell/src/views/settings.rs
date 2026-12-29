@@ -548,6 +548,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "switcher.place",
             "switcher.by_click",
             "switcher.this_screen",
+            "switcher.no_groups",
         ],
         // What changes Windows has its own way back on that page.
         Page::Desktop => &["desktop.places", "desktop.shade", "corners.top_left", "corners.top_right", "corners.bottom_left", "corners.bottom_right", "corners.wait"],
@@ -1136,6 +1137,8 @@ fn switcher(l: &mut List) {
     l.section("Alt+Tab");
     l.pick(tr("Place on the screen"), "", picks!(cfg.switcher.place, switcher.place; tr("Middle") => SwitcherAt::Middle, tr("At the bar") => SwitcherAt::Bar));
     l.toggle(tr("Only windows of this screen"), tr("The one the pointer is on"), cfg.switcher.this_screen, |c| c.switcher.this_screen ^= true);
+    let what = said("Next to each of them there is one for all, as they stand on the screen", "Кроме каждого есть одна плитка на всех, как они стоят на экране");
+    l.toggle(said("Windows side by side together", "Окна рядом показывать вместе"), what, !cfg.switcher.no_groups, |c| c.switcher.no_groups ^= true);
     l.toggle(tr("Choose only by click"), tr("Pointing at a window does not select it"), cfg.switcher.by_click, |c| c.switcher.by_click ^= true);
 }
 

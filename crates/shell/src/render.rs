@@ -371,6 +371,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.update = new_version(true);
             What::Home
         }
+        "switcher-group" => {
+            let two: Vec<isize> = st.switch.iter().copied().skip(1).take(2).collect();
+            st.groups = vec![vec![(two[0], [0.0, 0.0, 0.5, 1.0]), (two[1], [0.5, 0.0, 0.5, 1.0])]];
+            (st.selected, st.pointed) = (2, None);
+            st.switch.insert(2, smooth_core::pairs::number(0));
+            st.switch.truncate(6);
+            What::Switcher
+        }
         "switcher" => {
             st.pointed = st.switch.get(st.selected).copied();
             What::Switcher

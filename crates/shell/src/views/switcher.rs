@@ -60,7 +60,10 @@ pub fn draw(ui: &mut Ui) {
     let left = a.cx() - cols as f32 * w / 2.0;
     let mut close = None;
     for (i, hwnd) in st.switch.iter().enumerate() {
-        let Some(win) = st.wins.iter().find(|x| x.hwnd == *hwnd) else { continue };
+        let group = st.group(*hwnd);
+        let name = st.group_name(*hwnd);
+        let win = st.wins.iter().find(|x| x.hwnd == *hwnd);
+        let Some(title) = name.as_deref().or(win.map(|w| w.title.as_str())) else { continue };
         let id = st.owner.get(hwnd).cloned().unwrap_or_default();
         let (x, y) = cell(i, st.switch.len(), cols);
         let r = rect(left + x * w, a.y + y * h, w, h).inset(4.0, 4.0);
@@ -68,22 +71,49 @@ pub fn draw(ui: &mut Ui) {
         if on {
             ui.out.ring = Some((r, 16.0));
         }
-        let s = ui.spot(r, &win.title, 16.0, Act::Window(*hwnd));
+        let s = ui.spot(r, title, 16.0, Act::Window(*hwnd));
         s.role = Role::Radio(on);
         // Where pointing does not choose, it still has to show what a click would hit.
         s.glow = st.cfg.switcher.by_click.then_some(16.0);
         let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
-        ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
+        match group {
+            // The icons lie on top of each other a little, like cards in a hand.
+            Some(all) => {
+                let mut apps: Vec<String> = vec![];
+                for app in all.iter().filter_map(|w| st.owner.get(&w.0)) {
+                    if !apps.contains(app) {
+                        apps.push(app.clone());
+                    }
+                }
+                apps.truncate(3);
+                let row = t.cut_left(18.0 + 11.0 * (apps.len().max(1) - 1) as f32);
+                for (n, app) in apps.into_iter().enumerate() {
+                    ui.picture(&IconRef::App(app), rect(row.x + 11.0 * n as f32, row.cy() - 8.5, 17.0, 17.0));
+                }
+            }
+            None => ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0)),
+        }
         t.cut_left(7.0);
-        if st.pointed == Some(*hwnd) {
-            close = Some((t.cut_right(24.0).center(24.0, 24.0), format!("{} {}", tr("Close"), win.title), *hwnd));
+        if st.pointed == Some(*hwnd) && group.is_none() {
+            close = Some((t.cut_right(24.0).center(24.0, 24.0), format!("{} {}", tr("Close"), title), *hwnd));
         } else if i < 9 {
             ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
         }
-        ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+        ui.text(title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
         let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
+        if let Some(all) = group {
+            // As they stand on the screen, with a gap between them.
+            let k = (shot.w / ui.ctx.w).min(shot.h / ui.ctx.h);
+            let screen = shot.center(ui.ctx.w * k, ui.ctx.h * k);
+            for (h, [x, y, w, high]) in all {
+                let place = rect(screen.x + x * screen.w, screen.y + y * screen.h, w * screen.w, high * screen.h).inset(1.5, 1.5);
+                ui.plate(place, 7.0, c.card);
+                ui.out.thumbs.push((*h, place));
+            }
+            continue;
+        }
         ui.plate(shot, 11.0, c.card);
-        if win.minimized {
+        if win.is_some_and(|w| w.minimized) {
             // The window manager keeps the last picture of it, which covers this. One that was never open has none.
             ui.picture(&IconRef::App(id), shot.center(48.0, 48.0));
         }
@@ -141,6 +171,18 @@ mod tests {
         st.pointed = Some(1);
         let is = out(&mut st, &[(1, "", false), (2, "", false)]).spots.into_iter().map(|s| s.act).collect::<Vec<_>>();
         assert!(matches!(is[..], [Act::Window(1), Act::Window(2), Act::CloseWindow(1)]), "the windows keep their places");
+    }
+    #[test]
+    fn windows_side_by_side_are_there_once_more_together() {
+        let mut st = state();
+        st.groups = vec![vec![(1, [0.0, 0.0, 0.5, 1.0]), (2, [0.5, 0.0, 0.5, 1.0])]];
+        st.switch.push(smooth_core::pairs::number(0));
+        st.pointed = Some(smooth_core::pairs::number(0));
+        let o = out(&mut st, &[(1, "a", false), (2, "b", false)]);
+        assert_eq!(o.thumbs.iter().map(|t| t.0).collect::<Vec<_>>(), [1, 2, 1, 2]);
+        let (left, right) = (o.thumbs[0].1, o.thumbs[1].1);
+        assert!(left.right() < right.x && (left.y, left.h) == (right.y, right.h) && (left.w - right.w).abs() < 0.01);
+        assert_eq!(o.spots.len(), 3, "nothing to close them all with");
     }
     #[test]
     fn a_chosen_icon_is_shown_here_too() {

@@ -330,8 +330,12 @@ impl App {
                 self.later(Tick::Stats, 200);
             }
             Act::Window(h) => {
+                let group = self.st.group(h).map(|g| g.iter().map(|w| w.0).collect::<Vec<_>>());
                 self.close(false);
-                wins::activate(h);
+                match group {
+                    Some(all) => wins::activate_all(&all),
+                    None => wins::activate(h),
+                }
             }
             Act::ShowDesktop => self.show_desktop(),
             Act::Desktop(n) if n == self.st.desks.shown => self.at_desks(desks::task_view),

@@ -982,6 +982,8 @@ pub struct State {
     /// The network that is forgotten if somebody says yes.
     pub wifi_forget: Option<String>,
     pub switch: Vec<isize>,
+    /// Windows side by side that are also in that list as one, and which part of the screen each has.
+    pub groups: Vec<Vec<(isize, [f32; 4])>>,
     /// The window under the pointer in the switcher.
     pub pointed: Option<isize>,
     pub monitor: isize,
@@ -1192,6 +1194,7 @@ impl State {
             wifi_open: None,
             wifi_forget: None,
             switch: vec![],
+            groups: vec![],
             pointed: None,
             monitor: 0,
             main: 0,
@@ -1600,6 +1603,21 @@ impl State {
         let Some(now) = &self.track else { return false };
         let Some(next) = next else { return true };
         !open && now.playing && !next.playing && now.app == next.app && (self.next_event().is_some() || !self.busy_agents().is_empty())
+    }
+    /// The windows behind an entry of the switcher that stands for several.
+    pub fn group(&self, id: isize) -> Option<&Vec<(isize, [f32; 4])>> {
+        self.groups.get(smooth_core::pairs::group(id)?)
+    }
+    /// What such an entry is called: the apps in it.
+    pub fn group_name(&self, id: isize) -> Option<String> {
+        let mut names: Vec<String> = vec![];
+        for (h, _) in self.group(id)? {
+            let name = self.owner.get(h).map(|o| self.app_name(o)).unwrap_or_default();
+            if !name.is_empty() && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Some(names.join(" · "))
     }
     /// Before the next one takes the place of what plays: whether it is something else, and not the same with a new title.
     pub fn another_song(&mut self, next: Option<&os::media::Track>) -> bool {
