@@ -222,6 +222,9 @@ impl App {
         self.st.now = util::local_now();
         self.sort_clips(Sort::All);
         self.set_field(Some(Field::Clips));
+        self.know_signs();
+        // After the pictures of what was copied, which are looked at first.
+        self.after(Tick::Signs, 150);
     }
     pub fn sort_clips(&mut self, s: Sort) {
         if (s == Sort::Emoji) != (self.st.sort == Sort::Emoji) {

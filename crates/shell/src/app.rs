@@ -91,6 +91,8 @@ pub enum Tick {
     Loud,
     /// See whether the pointer is in a corner of the screen.
     Corners,
+    /// Have the first emoji ready before somebody goes there.
+    Signs,
     /// The pointer has rested on the music in the pill.
     Keys,
     /// The next line of the song.
@@ -843,6 +845,14 @@ impl App {
         crate::uia::publish(self);
     }
 
+    fn prepare_signs(&mut self) {
+        let on = self.keyboard().monitor;
+        let there = self.panel() == Some(&What::Clips);
+        if let Some(s) = self.screens.iter().find(|s| s.m.id == on).filter(|_| there) {
+            crate::views::emoji::prepare(&self.st, s.scale);
+            self.fetch();
+        }
+    }
     /// Load the pictures that were missing while painting.
     fn fetch(&mut self) {
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
@@ -1123,6 +1133,7 @@ impl App {
             Tick::Bars => self.look_for_explorer(),
             Tick::Tip => self.show_tip(),
             Tick::Corners => self.corners(),
+            Tick::Signs => self.prepare_signs(),
             Tick::Loud => {
                 if self.shown.tip.take_if(|p| matches!(p.what, What::Loud(_))).is_some() {
                     self.dirty |= topic::VIEW;
@@ -1932,7 +1943,7 @@ impl App {
             Msg::Dropped(all, after) => self.pin_dropped(&all, after.as_deref()),
             Msg::Icon(k, p) => {
                 // Whatever is still in use will be asked for again.
-                if st.icons.borrow().len() > 500 {
+                if st.icons.borrow().keys().filter(|k| !k.starts_with(crate::icons::SIGN)).count() > 500 {
                     st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
                 }
                 st.icons.borrow_mut().insert(k, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
@@ -2715,10 +2726,8 @@ impl App {
             self.later(Tick::Faces, 2000);
         }
         self.recent.retain(|h| wins::exists(*h));
-        for h in self.switch_all.clone() {
-            if !self.st.wins.iter().any(|w| w.hwnd == h) {
-                self.unlist(h);
-            }
+        for h in smooth_core::pairs::gone(&self.switch_all, |h| self.st.wins.iter().any(|w| w.hwnd == h)) {
+            self.unlist(h);
         }
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
@@ -3262,6 +3271,11 @@ impl App {
         if p.what == What::Scan {
             // It can be a password.
             self.st.scan = None;
+        }
+        if p.what == What::Clips {
+            // The first page of them stays, so that it is there at once the next time.
+            let first = crate::views::emoji::first_page(&self.st);
+            self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(crate::icons::SIGN).is_none_or(|k| k.split_once(':').is_some_and(|k| first.iter().any(|f| f == k.1))));
         }
         self.st.making = None;
         self.st.only = None;

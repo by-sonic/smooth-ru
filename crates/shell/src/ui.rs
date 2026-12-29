@@ -550,6 +550,17 @@ impl<'a, 'p> Ui<'a, 'p> {
             None => letter(self.p, &self.c, &self.st.app_name(k), r),
         }
     }
+    /// An emoji in the middle of `r`. `false` while its picture is being made.
+    pub fn sign(&self, sign: &str, r: Rect, size: f32) -> bool {
+        if !self.p.sees(r) {
+            return true;
+        }
+        let b = self.st.icon(&crate::icons::sign(sign, size * self.p.scale));
+        b.is_some_and(|b| {
+            self.p.image_exact(&b, r);
+            true
+        })
+    }
     /// The title of a notification, and the website it comes from. A website writes the title itself, but not its address, so
     /// a long title never pushes that out.
     pub fn headline(&self, title: &str, site: Option<&str>, r: Rect, size: f32) {

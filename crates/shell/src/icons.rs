@@ -22,6 +22,12 @@ pub const BIG: &str = "big:";
 /// What files of a kind look like that are not on this computer: `kind:.txt`, and `kind:` for a folder.
 pub const KIND: &str = "kind:";
 
+/// Emoji, with the height of the letters in pixels: `sign:27:🚀`.
+pub const SIGN: &str = "sign:";
+pub fn sign(sign: &str, size: f32) -> String {
+    format!("{SIGN}{size}:{sign}")
+}
+
 /// Slow; runs on a worker thread. `window` is one of the app's, if it has any.
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     // Windows cannot look into the pictures that were copied.
@@ -32,6 +38,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix(BIG) {
         let big = crate::jobs::BIG;
         return ours(p, big).or_else(|| image::load(p, big).ok()).or_else(|| apps::preview(p, 256));
+    }
+    if let Some((size, sign)) = key.strip_prefix(SIGN).and_then(|k| k.split_once(':')) {
+        return smooth_platform::signs::draw(sign, size.parse().ok()?);
     }
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();

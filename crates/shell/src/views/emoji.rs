@@ -10,20 +10,45 @@ pub const COLS: usize = 14;
 const CELL: f32 = 50.0;
 const HEAD: f32 = 28.0;
 const SIGN: f32 = 27.0;
+const FACE: f32 = 17.0;
 /// The buttons that lead to a part.
 const JUMPS: f32 = 34.0;
 
+/// So many rows can be seen at once, and as many above and below are made ready for whoever scrolls on.
+const PAGE: usize = 8;
+
 /// What is shown, each part with its name.
 pub fn shown(st: &State) -> Vec<(&'static str, Vec<&'static Emoji>)> {
-    let can = |e: &&'static Emoji| !st.no_sign.borrow().contains(e.sign);
     let query = st.draft(Field::Clips).trim();
-    if !query.is_empty() {
-        let found: Vec<_> = find(query, &st.emoji).into_iter().filter(can).collect();
-        return if found.is_empty() { vec![] } else { vec![("", found)] };
+    if query.is_empty() {
+        return all(st);
     }
+    let found: Vec<_> = find(query, &st.emoji).into_iter().filter(|e| !st.no_sign.borrow().contains(e.sign)).collect();
+    if found.is_empty() {
+        vec![]
+    } else {
+        vec![("", found)]
+    }
+}
+fn all(st: &State) -> Vec<(&'static str, Vec<&'static Emoji>)> {
+    let can = |e: &&'static Emoji| !st.no_sign.borrow().contains(e.sign);
     let recent: Vec<_> = st.emoji.recent().into_iter().filter(can).collect();
     let recent = (!recent.is_empty()).then(|| (tr("Recent"), recent));
     recent.into_iter().chain(parts().iter().map(|p| (p.name(), p.all.iter().filter(can).collect()))).collect()
+}
+/// The emoji that are there as soon as somebody looks at them, as they are drawn.
+pub fn first_page(st: &State) -> Vec<String> {
+    let rows = all(st).into_iter().flat_map(|p| p.1.chunks(COLS).map(<[_]>::to_vec).collect::<Vec<_>>());
+    rows.take(PAGE).flatten().map(|e| toned(e.sign, st.emoji.tone)).chain(parts().iter().map(|p| face(p.id).into())).collect()
+}
+/// Have their pictures made before they are needed.
+pub fn prepare(st: &State, scale: f32) {
+    let faces = parts().len();
+    let page = first_page(st);
+    let (signs, buttons) = page.split_at(page.len() - faces);
+    for (all, size) in [(signs, SIGN), (buttons, FACE)] {
+        all.iter().for_each(|s| drop(st.icon(&crate::icons::sign(s, size * scale))));
+    }
 }
 /// How many there are in each part, for the arrow keys.
 pub fn sizes(st: &State) -> Vec<usize> {
@@ -49,8 +74,10 @@ pub fn draw(ui: &mut Ui, mut a: Rect) {
     let mut foot = a.cut_bottom(20.0);
     a.cut_bottom(12.0);
     if let Some(e) = chosen(st) {
-        let sign = toned(e.sign, st.emoji.tone);
-        ui.p.emoji(&sign, rect(foot.x, foot.y - 4.0, 28.0, 28.0), 19.0);
+        // The picture from the list, only smaller: another one would come too late when the arrow keys go fast.
+        if let Some(b) = st.icon(&crate::icons::sign(&toned(e.sign, st.emoji.tone), SIGN * ui.p.scale)) {
+            ui.p.image_fit(&b, rect(foot.x, foot.y - 4.0, 28.0, 28.0), 1.0);
+        }
         foot.cut_left(36.0);
         let words = e.name();
         // The words it is found by, for the next time.
@@ -86,7 +113,7 @@ pub fn draw(ui: &mut Ui, mut a: Rect) {
         a.cut_top(6.0);
         for (n, (p, r)) in parts().iter().zip(row.columns(parts().len(), 6.0)).enumerate() {
             ui.plate(r, 10.0, c.well);
-            ui.p.emoji(face(p.id), r, 17.0);
+            ui.sign(face(p.id), r, FACE);
             ui.spot(r, p.name(), 10.0, Act::EmojiPart(n)).tip = Some(p.name().into());
         }
     }
@@ -109,13 +136,14 @@ fn face(id: &str) -> &'static str {
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
-    let mut n = 0;
+    let (mut n, mut row, mut seen, mut ready) = (0, 0, (usize::MAX, 0), true);
+    let mut later: Vec<(usize, &Emoji)> = vec![];
     for (name, all) in shown(st) {
         if !name.is_empty() {
             ui.text(name, a.cut_top(HEAD).inset(6.0, 0.0), 12.0, 600, c.faint);
         }
-        for row in all.chunks(COLS) {
-            for (e, r) in row.iter().zip(a.cut_top(CELL).columns(COLS, 0.0)) {
+        for line in all.chunks(COLS) {
+            for (e, r) in line.iter().zip(a.cut_top(CELL).columns(COLS, 0.0)) {
                 let q = r.center(r.w.min(CELL) - 3.0, CELL - 3.0);
                 let on = n == st.selected;
                 if on {
@@ -127,10 +155,20 @@ pub fn body(ui: &mut Ui) {
                     s.alt = Act::Open(What::Menu(Menu::Tone(e.sign)));
                 }
                 if ui.p.sees(q) {
-                    ui.p.emoji(&toned(e.sign, st.emoji.tone), q, SIGN);
+                    ready &= ui.sign(&toned(e.sign, st.emoji.tone), q, SIGN);
+                    seen = (seen.0.min(row), seen.1.max(row));
+                } else {
+                    later.push((row, e));
                 }
                 n += 1;
             }
+            row += 1;
+        }
+    }
+    // Those in sight come first.
+    if ready {
+        for (_, e) in later.into_iter().filter(|(r, _)| *r + PAGE >= seen.0 && *r <= seen.1 + PAGE) {
+            drop(st.icon(&crate::icons::sign(&toned(e.sign, st.emoji.tone), SIGN * ui.p.scale)));
         }
     }
 }
@@ -158,6 +196,19 @@ mod tests {
         assert_eq!((begins(&st, 0), begins(&st, 1).1), ((HEAD + CELL, 1), first + 1));
         assert_eq!(chosen(&st).map(|e| e.sign), Some("🔥"));
         assert!(RECENT.is_multiple_of(COLS), "whole rows");
+    }
+    #[test]
+    fn the_first_page_is_ready_before_somebody_looks() {
+        let mut st = state();
+        st.emoji.learn("🔥");
+        prepare(&st, 1.5);
+        let wanted = st.wanted.borrow().clone();
+        // One row of those used last, seven more, and the eight buttons.
+        assert_eq!(wanted.len(), 1 + 7 * COLS + 8);
+        assert!(wanted.contains("sign:40.5:🔥") && wanted.contains("sign:25.5:🐻"));
+        // What is being looked for makes no difference to what stays.
+        st.drafts.insert(Field::Clips, TextBox { text: "рак".into(), ..Default::default() });
+        assert_eq!(first_page(&st).len(), 1 + 7 * COLS + 8);
     }
     #[test]
     fn what_windows_cannot_draw_is_left_out() {

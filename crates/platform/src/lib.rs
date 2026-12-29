@@ -40,6 +40,7 @@ pub mod privacy;
 pub mod procs;
 pub mod qr;
 pub mod selection;
+pub mod signs;
 pub mod sqlite;
 pub mod startup;
 pub mod stats;

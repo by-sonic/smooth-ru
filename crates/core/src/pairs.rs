@@ -49,6 +49,10 @@ pub fn number(n: usize) -> isize {
 pub fn group(id: isize) -> Option<usize> {
     (id < isize::MIN + 1000).then(|| (id - isize::MIN) as usize)
 }
+/// What has to leave the list because its window is closed. A group is no window; it goes with the first of its own that does.
+pub fn gone(list: &[isize], open: impl Fn(isize) -> bool) -> Vec<isize> {
+    list.iter().copied().filter(|id| group(*id).is_none() && !open(*id)).collect()
+}
 /// Put them into the list, each behind the first of its windows. The first two places stay as they are: a quick press goes
 /// to the window before this one. `stacked`: all windows from the front to the back. What is in front anyway is no choice.
 pub fn listed(list: &[isize], groups: &[Vec<isize>], stacked: &[isize]) -> Vec<isize> {
@@ -91,6 +95,13 @@ mod tests {
         // Two pairs, one behind the other, and one left over.
         assert_eq!(find(&[(1, 0, LEFT), (2, 0, RIGHT), (3, 0, RIGHT), (4, 0, LEFT), (5, 0, LEFT)]), [[1, 2], [3, 4]]);
         assert_eq!(find(&[(1, 0, LEFT), (2, 1, LEFT), (3, 1, RIGHT), (4, 0, RIGHT)]), [[1, 4], [2, 3]]);
+    }
+    #[test]
+    fn a_group_stays_while_its_windows_are_open() {
+        // The windows are looked through again while the switcher is open.
+        let list = [1, 2, number(0), 3];
+        assert!(gone(&list, |h| h < 9).is_empty());
+        assert_eq!(gone(&list, |h| h != 2), [2]);
     }
     #[test]
     fn a_quick_press_still_goes_to_the_window_before() {
