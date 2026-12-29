@@ -781,7 +781,7 @@ fn bar(l: &mut List) {
     let mut ways = vec![(tr("Middle"), now == Some(Layout::Middle), layout(Layout::Middle)), (tr("As in Windows"), now == Some(Layout::Windows), layout(Layout::Windows))];
     // The places somebody has chosen for the islands. A look at the others does not cost them.
     if cfg.bar.has_own_layout() {
-        ways.push((said("My own", "Своя"), now.is_none(), layout(Layout::Own)));
+        ways.push((said("My way", "По-своему"), now.is_none(), layout(Layout::Own)));
     }
     l.pick(tr("Islands"), "", &ways);
     l.pick(

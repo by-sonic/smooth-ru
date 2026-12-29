@@ -10,7 +10,7 @@ use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::bluetooth::DeviceKind;
 use smooth_core::color::{rgb, Color, Contrast};
-use smooth_core::config::{Agents, AppsAs, AtRest, Backing, Config, Edge, Engine, Island, Layout, Several, Showing, StartButton, StartSize};
+use smooth_core::config::{Agents, AppsAs, AtRest, Backing, Config, Edge, Engine, Island, Layout, Several, Showing, StartButton, StartSize, Zone};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Day, Hour, Sky, Town, Weather};
@@ -622,6 +622,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.drafts.insert(Field::Words, TextBox::new(&t("Back at two")));
                 st.drafts.insert(Field::Find, TextBox::new(tr("Pill")));
                 What::Settings(Page::Islands)
+            }
+            Some(("settings", "bar-own")) => {
+                // Islands where nobody but their owner would have put them, seen from the ready-made layout.
+                st.cfg.bar.move_to(Island::Pill, Zone::Left, None);
+                st.cfg.bar.arrange(Layout::Windows);
+                What::Settings(Page::Bar)
             }
             Some(("settings", p)) => {
                 // `settings-bar-screen`: for one screen alone.
