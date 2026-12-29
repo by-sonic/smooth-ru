@@ -660,6 +660,14 @@ pub fn idle_seconds() -> u32 {
     }
 }
 
+/// Text in the letters Windows used before Unicode, those of the user's country.
+pub fn from_ansi(b: &[u8]) -> String {
+    use windows::Win32::Globalization::{MultiByteToWideChar, CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
+    let mut w = vec![0u16; b.len()];
+    let n = unsafe { MultiByteToWideChar(CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), b, Some(&mut w)) };
+    String::from_utf16_lossy(&w[..n.max(0) as usize])
+}
+
 /// Whether somebody works on this computer from another one. Its own screen says nothing about what they see.
 pub fn remote() -> bool {
     unsafe { GetSystemMetrics(SM_REMOTESESSION) != 0 }

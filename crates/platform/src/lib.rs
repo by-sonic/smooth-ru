@@ -38,6 +38,7 @@ pub mod place;
 pub mod power;
 pub mod privacy;
 pub mod procs;
+pub mod qr;
 pub mod selection;
 pub mod sqlite;
 pub mod startup;
