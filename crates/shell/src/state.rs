@@ -1608,7 +1608,7 @@ impl State {
     pub fn group(&self, id: isize) -> Option<&Vec<(isize, [f32; 4])>> {
         self.groups.get(smooth_core::pairs::group(id)?)
     }
-    /// What such an entry is called: the apps in it.
+    /// What such an entry is called: the apps in it, or the windows if they are all of one app.
     pub fn group_name(&self, id: isize) -> Option<String> {
         let mut names: Vec<String> = vec![];
         for (h, _) in self.group(id)? {
@@ -1616,6 +1616,10 @@ impl State {
             if !name.is_empty() && !names.contains(&name) {
                 names.push(name);
             }
+        }
+        if names.len() < 2 {
+            let title = |h: &isize| self.wins.iter().find(|w| w.hwnd == *h).map(|w| w.title.clone());
+            names = self.group(id)?.iter().filter_map(|(h, _)| title(h)).collect();
         }
         Some(names.join(" · "))
     }

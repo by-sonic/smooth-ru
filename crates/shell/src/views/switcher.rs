@@ -183,6 +183,9 @@ mod tests {
         let (left, right) = (o.thumbs[0].1, o.thumbs[1].1);
         assert!(left.right() < right.x && (left.y, left.h) == (right.y, right.h) && (left.w - right.w).abs() < 0.01);
         assert_eq!(o.spots.len(), 3, "nothing to close them all with");
+        // Two of one app would otherwise look like one window.
+        st.owner.insert(2, st.owner[&1].clone());
+        assert_eq!(st.group_name(smooth_core::pairs::number(0)).unwrap(), st.wins.iter().filter(|w| [1, 2].contains(&w.hwnd)).map(|w| w.title.as_str()).collect::<Vec<_>>().join(" · "));
     }
     #[test]
     fn a_chosen_icon_is_shown_here_too() {

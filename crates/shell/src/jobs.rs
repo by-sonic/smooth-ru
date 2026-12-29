@@ -18,7 +18,7 @@ use smooth_platform::Post;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
@@ -213,24 +213,43 @@ impl Link {
     }
 }
 
+/// Work for several threads. What was asked for last comes first: that is what is being looked at now, while the rest may be from
+/// a list that has been scrolled on.
+struct Pile<T>(Mutex<Vec<T>>, Condvar);
+impl<T> Pile<T> {
+    fn put(&self, t: T) {
+        self.0.lock().unwrap().push(t);
+        self.1.notify_one();
+    }
+    /// Waits until there is something.
+    fn take(&self) -> T {
+        let mut all = self.0.lock().unwrap();
+        loop {
+            match all.pop() {
+                Some(t) => return t,
+                None => all = self.1.wait(all).unwrap(),
+            }
+        }
+    }
+}
+
 /// Loads pictures. Windows takes some 35 ms for one icon of a store app, hence several threads.
-pub struct Loader(Sender<(String, Option<isize>)>);
+pub struct Loader(Arc<Pile<(String, Option<isize>)>>);
 impl Loader {
     pub fn new(link: &Link) -> Loader {
-        let (tx, rx) = channel::<(String, Option<isize>)>();
-        let rx = Arc::new(Mutex::new(rx));
+        let all = Loader(Arc::new(Pile(Mutex::new(vec![]), Condvar::new())));
         for _ in 0..4 {
-            let (rx, link) = (rx.clone(), link.clone());
+            let (pile, link) = (all.0.clone(), link.clone());
             thread("pictures", move || loop {
-                let Ok((key, window)) = rx.lock().unwrap().recv() else { return };
+                let (key, window) = pile.take();
                 let p = crate::icons::load(&key, window);
                 link.send(Msg::Icon(key, p));
             });
         }
-        Loader(tx)
+        all
     }
     pub fn load(&self, key: String, window: Option<isize>) {
-        let _ = self.0.send((key, window));
+        self.0.put((key, window));
     }
 }
 
@@ -953,6 +972,17 @@ pub fn load_settings(link: &Link) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn what_was_asked_for_last_comes_first() {
+        let pile = Arc::new(Pile(Mutex::new(vec![]), Condvar::new()));
+        (1..4).for_each(|n| pile.put(n));
+        assert_eq!([pile.take(), pile.take(), pile.take()], [3, 2, 1]);
+        // Whoever waits is woken.
+        let p = pile.clone();
+        let t = std::thread::spawn(move || p.take());
+        pile.put(4);
+        assert_eq!(t.join().unwrap(), 4);
+    }
     #[test]
     fn claude_app_file_finds_msix_and_picks_newest() {
         let base = std::env::temp_dir().join(format!("smooth-claude-test-{}", std::process::id()));

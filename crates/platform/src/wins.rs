@@ -320,14 +320,22 @@ pub fn activate(h: isize) {
     }
     front(h);
 }
-/// Bring several windows forward that stand side by side. The first one gets the keyboard, the others come right behind it.
+/// Bring several windows forward that stand side by side. The first one gets the keyboard.
 pub fn activate_all(all: &[isize]) {
     let Some((first, others)) = all.split_first() else { return };
+    // Not behind the first one: it comes forward when its program gets to it, and they would stay where it was until then.
+    others.iter().rev().for_each(|w| raise(hwnd(*w)));
     activate(*first);
-    let mut above = hwnd(*first);
-    for w in others.iter().map(|w| hwnd(*w)) {
-        if unsafe { SetWindowPos(w, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) }.is_ok() {
-            above = w;
+}
+/// In front of all others without the keyboard. Windows only lets the program in use ask for that, but anybody may put a window
+/// on top of everything and take that back again.
+fn raise(w: HWND) {
+    unsafe {
+        if GetWindowLongPtrW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 {
+            return;
+        }
+        for place in [HWND_TOPMOST, HWND_NOTOPMOST] {
+            let _ = SetWindowPos(w, Some(place), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         }
     }
 }
@@ -1073,6 +1081,26 @@ pub fn says(exe: &str, what: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_window_comes_forward_without_the_keyboard() {
+        unsafe {
+            // Where nobody sees them.
+            let made = |n: i32| CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("STATIC"), w!("raise"), WS_POPUP | WS_VISIBLE, -30000 + n, -30000, 9, 9, None, None, None, None).unwrap();
+            let [a, b, c] = [1, 2, 3].map(made);
+            let below = |w: HWND| std::iter::successors(GetWindow(w, GW_HWNDNEXT).ok(), |w| GetWindow(*w, GW_HWNDNEXT).ok()).any(|x| x == a || x == b);
+            for w in [b, a] {
+                SetWindowPos(w, Some(c), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE).unwrap();
+            }
+            assert!(below(c));
+            let front = GetForegroundWindow();
+            raise(a);
+            raise(b);
+            assert!(!below(c), "both are in front of the third");
+            assert!([a, b].iter().all(|w| GetWindowLongPtrW(*w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0), "but not for ever");
+            assert!(![a, b].contains(&front) && ![a, b].contains(&GetForegroundWindow()));
+            [a, b, c].into_iter().for_each(|w| DestroyWindow(w).unwrap());
+        }
+    }
     #[test]
     fn a_banner_is_wider_than_the_notification_centre() {
         // As measured at 175 %.
