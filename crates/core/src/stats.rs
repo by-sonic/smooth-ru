@@ -1,4 +1,5 @@
 //! Which programs take the most: helpers are counted to the app they work for.
+use crate::procs::helper;
 use std::collections::{HashMap, HashSet};
 
 /// A process. Its number alone may soon belong to another one.
@@ -95,18 +96,19 @@ fn launcher(exe: &str) -> bool {
     ];
     ALL.iter().any(|l| name(exe).eq_ignore_ascii_case(l))
 }
-/// The process this one works for, or itself.
-fn owner<'a>(s: &'a Sample, all: &HashMap<u32, &'a Sample>, windows: &HashSet<u32>) -> &'a Sample {
+/// The process this one works for, or itself. As in the Task Manager only what came with an app is a part of it: a terminal
+/// somebody has opened from an editor is not, and must not end together with it.
+fn owner<'a>(s: &'a Sample, all: &HashMap<u32, &'a Sample>) -> &'a Sample {
     let mut now = s;
     // Whoever takes more steps than there are processes goes in circles.
     for _ in all {
-        // A window of its own makes it an app, no matter who started it.
-        if windows.contains(&now.id.pid) || launcher(&now.exe) {
-            return now;
-        }
         // The number of one that is gone may belong to a newer process.
-        let older = |p: &&&Sample| now.id.started != 0 && p.id.started != 0 && p.id.started <= now.id.started && !launcher(&p.exe);
-        match all.get(&now.parent).filter(older) {
+        let older = |p: &&&Sample| now.id.started != 0 && p.id.started != 0 && p.id.started <= now.id.started;
+        let one = |p: &&&Sample| {
+            let (exe, of) = (now.exe.to_lowercase(), p.exe.to_lowercase());
+            !launcher(&of) && (exe == of || helper(&exe, &of))
+        };
+        match all.get(&now.parent).filter(older).filter(one) {
             Some(p) => now = p,
             None => return now,
         }
@@ -119,7 +121,7 @@ pub fn top(samples: &[Sample], windows: &HashSet<u32>, n: usize, by: By, gpu: im
     let all: HashMap<_, _> = samples.iter().map(|s| (s.id.pid, s)).collect();
     let mut apps: HashMap<String, Process> = HashMap::new();
     for s in samples {
-        let own = owner(s, &all, windows);
+        let own = owner(s, &all);
         let app = apps.entry(own.exe.to_lowercase()).or_insert_with(|| Process { exe: own.exe.clone(), ..Default::default() });
         app.cpu += s.cpu;
         app.memory += s.memory;
@@ -169,23 +171,34 @@ mod tests {
         (exe.into(), cpu, memory)
     }
 
+    const APP: &str = r"C:\Program Files\App\app.exe";
+    const WEB: &str = r"C:\Program Files (x86)\Microsoft\EdgeWebView\msedgewebview2.exe";
     #[test]
     fn helpers_and_their_helpers_count_to_the_app() {
         // In no order, as Windows lists them.
-        let all = [sample(30, 20, "node.exe", 0.25, 30), sample(10, 1, r"C:\App\app.exe", 0.0, 10), sample(20, 10, "cmd.exe", 0.125, 20), sample(50, 1, "other.exe", 0.25, 90)];
-        assert_eq!(list(all, &[10]), [is(r"C:\App\app.exe", 0.375, 60), is("other.exe", 0.25, 90)]);
+        let all = [sample(30, 20, r"C:\Program Files\App\bin\web.exe", 0.25, 30), sample(10, 1, APP, 0.0, 10), sample(20, 10, APP, 0.125, 20), sample(50, 1, "other.exe", 0.25, 90)];
+        assert_eq!(list(all, &[10]), [is(APP, 0.375, 60), is("other.exe", 0.25, 90)]);
         // The same helper for two apps, and two copies of one app.
-        let all = [sample(10, 1, "a.exe", 0.0, 1), sample(20, 1, "b.exe", 0.0, 2), sample(30, 10, "h.exe", 0.5, 3), sample(40, 20, "h.exe", 0.25, 4), sample(50, 1, "A.EXE", 0.125, 5)];
-        assert_eq!(list(all, &[]), [is("a.exe", 0.625, 9), is("b.exe", 0.25, 6)]);
+        let (a, b) = (r"C:\A\a.exe", r"C:\B\b.exe");
+        let all = [sample(10, 1, a, 0.0, 1), sample(20, 1, b, 0.0, 2), sample(30, 10, WEB, 0.5, 3), sample(40, 20, WEB, 0.25, 4), sample(50, 1, r"C:\A\A.EXE", 0.125, 5)];
+        assert_eq!(list(all, &[]), [is(a, 0.625, 9), is(b, 0.25, 6)]);
+    }
+    #[test]
+    fn what_was_started_from_an_app_is_not_a_part_of_it() {
+        // A terminal opened from a program for finding things, and what runs in it.
+        let (find, shell, code) = (r"C:\Program Files\Listary\Listary.exe", r"C:\Program Files\PowerShell\7\pwsh.exe", r"C:\Users\me\bin\opencode.exe");
+        let all = [sample(10, 1, find, 0.0, 240), sample(20, 10, shell, 0.0, 90), sample(30, 20, code, 0.0, 600), sample(40, 10, r"C:\Program Files\Listary\Listary.Service.exe", 0.0, 5)];
+        assert_eq!(list(all, &[10]), [is(code, 0.0, 600), is(find, 0.0, 245), is(shell, 0.0, 90)]);
     }
     #[test]
     fn what_a_launcher_starts_is_an_app_of_its_own() {
         for launcher in [r"C:\Windows\Explorer.EXE", "svchost.exe", r"C:\Programs\Smooth\smooth.exe"] {
             assert_eq!(list([sample(10, 1, launcher, 0.0, 10), sample(20, 10, "app.exe", 0.5, 20)], &[]), [is("app.exe", 0.5, 20), is(launcher, 0.0, 10)]);
         }
-        // So is whatever has a window.
-        let all = [sample(10, 1, "store.exe", 0.125, 10), sample(20, 10, "game.exe", 0.5, 20), sample(30, 20, "helper.exe", 0.25, 30)];
-        assert_eq!(list(all, &[20]), [is("game.exe", 0.75, 50), is("store.exe", 0.125, 10)]);
+        // So is a game, wherever the store keeps it, but not the window of the store itself.
+        let (steam, web, game) = (r"C:\Steam\steam.exe", r"C:\Steam\bin\cef\steamwebhelper.exe", r"C:\Steam\steamapps\common\Game\game.exe");
+        let all = [sample(10, 1, steam, 0.125, 10), sample(20, 10, game, 0.5, 20), sample(30, 20, r"C:\Steam\steamapps\common\Game\crash.exe", 0.25, 30), sample(40, 10, web, 0.0, 5)];
+        assert_eq!(list(all, &[20, 40]), [is(game, 0.75, 50), is(steam, 0.125, 15)]);
     }
     #[test]
     fn a_number_that_was_used_again_is_no_parent() {
@@ -201,7 +214,7 @@ mod tests {
     }
     #[test]
     fn the_list_is_in_the_order_that_was_asked_for() {
-        let all = [sample(10, 1, "a.exe", 0.5, 1), sample(20, 10, "helper.exe", 0.0, 1), sample(30, 1, "b.exe", 0.25, 9), sample(40, 1, "c.exe", 0.0, 5)];
+        let all = [sample(10, 1, "a.exe", 0.5, 1), sample(20, 10, WEB, 0.0, 1), sample(30, 1, "b.exe", 0.25, 9), sample(40, 1, "c.exe", 0.0, 5)];
         let names = |by| {
             let gpu = |all: &[Instance]| if all.iter().any(|i| i.pid >= 40) { 0.5 } else { all.len() as f32 * 0.1 - 0.1 };
             top(&all, &[30].into(), 2, by, gpu).into_iter().map(|p| (p.exe, p.window)).collect::<Vec<_>>()

@@ -1,8 +1,9 @@
 //! Tells when a download is complete, from what happens to the names in the folder for them.
 use crate::Post;
-use smooth_core::downloads::complete;
+use smooth_core::downloads::Names;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::time::Instant;
 use windows::core::*;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Storage::FileSystem::*;
@@ -43,7 +44,7 @@ pub fn watch(post: Post<Download>) {
         let Ok(folder) = (unsafe { CreateFileW(&HSTRING::from(dir.as_os_str()), FILE_LIST_DIRECTORY.0, share, None, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, None) }) else { return };
         // Windows wants it aligned like this.
         let mut buffer = vec![0u32; 4096];
-        let mut from = String::new();
+        let mut names = Names::default();
         loop {
             let mut n = 0;
             let r = unsafe { ReadDirectoryChangesW(folder, buffer.as_mut_ptr().cast(), size_of_val(&buffer[..]) as u32, false, FILE_NOTIFY_CHANGE_FILE_NAME, Some(&mut n), None, None) };
@@ -53,8 +54,9 @@ pub fn watch(post: Post<Download>) {
             let bytes: Vec<u8> = buffer.iter().flat_map(|w| w.to_le_bytes()).take(n as usize).collect();
             for (action, name) in changes(&bytes) {
                 match action {
-                    FILE_ACTION_RENAMED_OLD_NAME => from = name,
-                    FILE_ACTION_RENAMED_NEW_NAME if complete(&std::mem::take(&mut from), &name) => {
+                    FILE_ACTION_REMOVED => names.left(&name, Instant::now()),
+                    FILE_ACTION_RENAMED_OLD_NAME => names.renamed_from(name, Instant::now()),
+                    FILE_ACTION_RENAMED_NEW_NAME if names.renamed_to(&name, Instant::now()) => {
                         let path = dir.join(name);
                         if let Ok(m) = path.metadata() {
                             post(Download { path: path.to_string_lossy().into_owned(), bytes: m.len() });

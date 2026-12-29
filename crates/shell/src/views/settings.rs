@@ -427,6 +427,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Islands => &[
             "bar.order",
             "bar.left",
+            "bar.kept",
             "bar.right",
             "bar.meters",
             "bar.disk",
@@ -777,7 +778,12 @@ fn bar(l: &mut List) {
     l.section(tr("Layout"));
     let layout = |to: Layout| -> Change { Rc::new(move |c: &mut Config| c.bar.arrange(to)) };
     let now = cfg.bar.layout();
-    l.pick(tr("Islands"), "", &[(tr("Middle"), Layout::Middle), (tr("As in Windows"), Layout::Windows)].map(|(name, to)| (name, now == Some(to), layout(to))));
+    let mut ways = vec![(tr("Middle"), now == Some(Layout::Middle), layout(Layout::Middle)), (tr("As in Windows"), now == Some(Layout::Windows), layout(Layout::Windows))];
+    // The places somebody has chosen for the islands. A look at the others does not cost them.
+    if cfg.bar.has_own_layout() {
+        ways.push((said("My own", "Своя"), now.is_none(), layout(Layout::Own)));
+    }
+    l.pick(tr("Islands"), "", &ways);
     l.pick(
         tr("Background behind the bar"),
         tr("One strip of glass from side to side"),

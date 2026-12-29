@@ -48,8 +48,9 @@ choice!(
     Zone { Middle, Left, Right }
 );
 choice!(
-    /// Ready-made places for the islands: all in the middle, or Start and the apps on the left and the clock on the right.
-    Layout { Middle, Windows }
+    /// Places for the islands: all in the middle, Start and the apps on the left and the clock on the right, or wherever
+    /// somebody has put them.
+    Layout { Middle, Windows, Own }
 );
 choice!(
     /// Whether the bar lies on one strip of glass from side to side: never, while a window fills the screen, or always.
@@ -502,6 +503,31 @@ impl Default for Desktop {
     }
 }
 
+/// The rows of a layout that is not the present one.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rows {
+    pub left: Vec<Island>,
+    pub order: Vec<Island>,
+    pub right: Vec<Island>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Kept {
+    pub middle: Option<Rows>,
+    pub windows: Option<Rows>,
+    pub own: Option<Rows>,
+}
+impl Kept {
+    fn of(&mut self, l: Layout) -> &mut Option<Rows> {
+        match l {
+            Layout::Middle => &mut self.middle,
+            Layout::Windows => &mut self.windows,
+            Layout::Own => &mut self.own,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
@@ -510,6 +536,8 @@ pub struct Bar {
     pub order: Vec<Island>,
     pub left: Vec<Island>,
     pub right: Vec<Island>,
+    /// How the other layouts were left, to go back to them.
+    pub kept: Kept,
     /// Neither islands nor apps can be dragged to another place.
     pub locked: bool,
     pub all_screens: bool,
@@ -702,6 +730,10 @@ impl Bar {
         let at = after.and_then(|a| row.iter().position(|x| *x == a)).map_or(0, |n| n + 1);
         row.insert(at, i);
     }
+    /// Whether somebody has put the islands into places of their own, now or before a ready-made layout.
+    pub fn has_own_layout(&self) -> bool {
+        self.layout().is_none() || self.kept.own.is_some()
+    }
     /// Which of the ready-made layouts this is, in whatever order the islands are.
     pub fn layout(&self) -> Option<Layout> {
         if self.left.is_empty() && self.right.iter().all(|i| *i == Island::ShowDesktop) {
@@ -710,12 +742,30 @@ impl Bar {
         let at = [Island::Apps, Island::Pill, Island::Status].map(|i| self.zone(i));
         (at == [Some(Zone::Left), Some(Zone::Middle), Some(Zone::Right)]).then_some(Layout::Windows)
     }
-    /// Put the islands that are there into the places of a ready-made layout. Nothing changes if it is this one already.
+    /// Put the islands that are there into the places of another layout: those they had there the last time, or else those
+    /// of the ready-made one. Nothing changes if it is this one already.
     pub fn arrange(&mut self, to: Layout) {
-        if self.layout() == Some(to) {
+        let now = self.layout().unwrap_or(Layout::Own);
+        let before = self.kept.of(to).take();
+        if now == to || to == Layout::Own && before.is_none() {
             return;
         }
+        *self.kept.of(now) = Some(Rows { left: self.left.clone(), order: self.order.clone(), right: self.right.clone() });
         use Island::*;
+        if let Some(rows) = before {
+            let mut on: Vec<Island> = self.islands().collect();
+            (self.left, self.order, self.right) = (rows.left, rows.order, rows.right);
+            // What was switched off in the meantime stays off. What is new goes where new ones go: next to the clock.
+            for z in Self::ZONES {
+                self.row_mut(z).retain(|i| on.iter().position(|x| x == i).map(|n| on.remove(n)).is_some());
+            }
+            for i in on {
+                let row = self.row_mut(self.zone(Status).filter(|_| i != ShowDesktop).unwrap_or(Zone::Right));
+                let at = row.iter().position(|x| *x == Status).filter(|_| i != ShowDesktop).unwrap_or(row.len());
+                row.insert(at, i);
+            }
+            return;
+        }
         let is = |i: &Island| self.zone(*i).is_some();
         let widgets = || self.islands().filter(|i| !i.fixed() && !matches!(i, Tray | ShowDesktop));
         let status = [Tray, Status].into_iter().filter(is);
@@ -725,13 +775,14 @@ impl Bar {
                 let row = widgets().filter(|i| *i != Ai).chain(status).chain([Pill, Apps]).chain(widgets().filter(|i| *i == Ai));
                 (vec![], row.collect(), [ShowDesktop].into_iter().filter(is).collect())
             }
-            Layout::Windows => (vec![Apps], vec![Pill], widgets().chain(status).chain([ShowDesktop]).collect()),
+            _ => (vec![Apps], vec![Pill], widgets().chain(status).chain([ShowDesktop].into_iter().filter(is)).collect()),
         };
     }
     /// The islands of the beginning in their places. What was pinned to the bar stays pinned.
     pub fn reset_layout(&mut self) {
         let new = Bar::default();
         (self.left, self.order, self.right) = (new.left, new.order, new.right);
+        self.kept = Kept::default();
         self.place_tray();
         for s in self.screens.values_mut() {
             s.without.clear();
@@ -1175,6 +1226,7 @@ impl Default for Bar {
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             left: vec![],
             right: vec![],
+            kept: Kept::default(),
             locked: false,
             all_screens: true,
             screens: BTreeMap::new(),
@@ -1827,17 +1879,61 @@ mod tests {
         b.put(Github, Some(Zone::Middle));
         b.toggle_tray_pin("app:chat:1");
         b.arrange(Layout::Windows);
-        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[Apps][..], &[Pill][..], &[Disk, Memory, Cpu, Ai, Github, Tray, Status, ShowDesktop][..]));
+        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[Apps][..], &[Pill][..], &[Disk, Memory, Cpu, Ai, Github, Tray, Status][..]), "and nothing that was off");
         // Choosing it again leaves alone what was moved since.
         b.right.swap(0, 1);
         b.arrange(Layout::Windows);
         assert_eq!((b.layout(), b.right[0]), (Some(Layout::Windows), Memory));
+        b.kept = Default::default();
         b.arrange(Layout::Middle);
-        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Memory, Disk, Cpu, Github, Tray, Status, Pill, Apps, Ai][..], &[ShowDesktop][..]));
+        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Memory, Disk, Cpu, Github, Tray, Status, Pill, Apps, Ai][..], &[][..]));
         b.put(Status, Some(Zone::Right));
         assert_eq!(b.layout(), None);
         b.reset_layout();
         assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Disk, Memory, Cpu, Tray, Status, Pill, Apps, Ai][..], &[][..]));
+    }
+    #[test]
+    fn a_layout_is_as_it_was_left() {
+        use Island::*;
+        let mut b = Bar::default();
+        (b.left, b.order, b.right) = (vec![], vec![Status, Cpu, Pill, Disk, Apps], vec![ShowDesktop]);
+        let mine = b.clone();
+        b.arrange(Layout::Windows);
+        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[Apps][..], &[Pill][..], &[Cpu, Disk, Status, ShowDesktop][..]));
+        b.right = vec![Disk, Cpu, Status, ShowDesktop];
+        let windows = b.clone();
+        b.arrange(Layout::Middle);
+        assert_eq!((&b.left, &b.order, &b.right), (&mine.left, &mine.order, &mine.right));
+        b.arrange(Layout::Windows);
+        assert_eq!((&b.left, &b.order, &b.right), (&windows.left, &windows.order, &windows.right));
+        // What was switched off or on in between stays like that.
+        b.put(Disk, None);
+        b.put(ShowDesktop, None);
+        b.put(Github, Some(Zone::Right));
+        b.arrange(Layout::Middle);
+        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Github, Status, Cpu, Pill, Apps][..], &[][..]));
+        let all = Config { bar: b, ..Default::default() };
+        assert_eq!(Config::parse(&toml::to_string_pretty(&all).unwrap()), all);
+    }
+    #[test]
+    fn a_layout_of_ones_own_can_be_gone_back_to() {
+        use Island::*;
+        let mut b = Bar::default();
+        assert!(!b.has_own_layout());
+        (b.left, b.order, b.right) = (vec![Pill], vec![Status, Cpu], vec![Apps]);
+        let mine = b.clone();
+        assert!(b.layout().is_none() && b.has_own_layout());
+        b.arrange(Layout::Windows);
+        b.arrange(Layout::Middle);
+        assert!(b.layout() == Some(Layout::Middle) && b.has_own_layout());
+        b.arrange(Layout::Own);
+        assert_eq!((&b.left, &b.order, &b.right), (&mine.left, &mine.order, &mine.right));
+        // Without one there is nothing to go back to, and starting over forgets it.
+        b.reset_layout();
+        assert!(!b.has_own_layout());
+        let new = b.clone();
+        b.arrange(Layout::Own);
+        assert_eq!(b, new);
     }
     #[test]
     fn a_bar_on_some_screens() {

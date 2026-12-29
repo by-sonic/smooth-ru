@@ -117,7 +117,7 @@ fn rank(query: &str, name: &str, slips: bool) -> Option<i32> {
             continue;
         }
         any = true;
-        total += word_score(&q, &low, &start).or_else(|| (slips && slipped(&q, &low, &start)).then_some(80))?;
+        total += word_score(&q, &low, &start).or_else(|| slips.then(|| slipped(&q, &low, &start)).flatten())?;
     }
     any.then_some(total - (low.len() as i32) / 4)
 }
@@ -174,10 +174,14 @@ fn word_score(q: &[char], low: &[char], start: &dyn Fn(usize) -> bool) -> Option
         .max()
 }
 
-/// The first letter has to be right, and short words are taken at their word: that keeps the noise out. What is found
-/// like this comes after everything that was typed right.
-fn slipped(q: &[char], low: &[char], start: &dyn Fn(usize) -> bool) -> bool {
-    q.len() >= 4 && (0..low.len()).any(|i| low[i] == q[0] && start(i) && slip(&q[1..], &low[i + 1..], true))
+/// Short words are taken at their word, and if already the first letter is wrong there have to be more of them: that keeps
+/// the noise out. What is found like this comes after everything that was typed right.
+fn slipped(q: &[char], low: &[char], start: &dyn Fn(usize) -> bool) -> Option<i32> {
+    let begins = |found: &dyn Fn(usize) -> bool| (0..low.len()).any(|i| start(i) && found(i));
+    if q.len() >= 4 && begins(&|i| low[i] == q[0] && slip(&q[1..], &low[i + 1..], true)) {
+        return Some(80);
+    }
+    (q.len() >= 5 && begins(&|i| slip(q, &low[i..], true))).then_some(60)
 }
 /// Whether `q` begins `name` but for one slip, if there is one to `spare`: a wrong letter, one too many,
 /// one left out, or two the wrong way round.
@@ -270,13 +274,16 @@ pub fn as_url(q: &str) -> Option<String> {
         return Some(format!("{}://{q}", if near { "http" } else { "https" }));
     }
     let tld = host.rsplit('.').next()?.to_ascii_lowercase();
-    // Besides these the countries that speak a language of the interface, but not `py` and `do`: those are files.
-    let known = [
-        "com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs", "ar", "at", "bo", "br", "by", "ch", "cl", "cn", "cr", "cu", "cz",
-        "ec", "es", "fr", "gt", "hk", "hn", "hu", "it", "jp", "kr", "kz", "mx", "ni", "pa", "pe", "pt", "ru", "sv", "tr", "tw", "uy", "ve", "vn", "su", "рф",
-    ];
-    (host.contains('.') && !host.starts_with('.') && !host.contains('@') && known.contains(&tld.as_str())).then(|| format!("https://{q}"))
+    // Letters, digits and hyphens between the points. So a word typed in the other layout is no address.
+    let part = |p: &str| p.starts_with(|c: char| c.is_alphanumeric() || c == '_') && p.chars().all(|c| c.is_alphanumeric() || "-_".contains(c));
+    (host.contains('.') && host.split('.').all(part) && TLDS.split_whitespace().any(|t| t == tld)).then(|| format!("https://{q}"))
 }
+/// How an address ends: what is used everywhere, and the countries that speak a language of the interface or are close to
+/// one. Not `md`, `py`, `sh`, `do` and `pro`: those are files.
+const TLDS: &str = "com org net io dev app ai gg tv me co gov edu xyz info biz site online store shop club \
+    eu ad al am ar at au az ba be bg bo br by ca ch cl cn cr cu cy cz de dk ec ee es fi fr ge gh gr gt hk hn hr hu id ie il in ir is it \
+    jp ke kg kr kz li lt lu lv mk mn mx my ng ni nl no nz pa pe ph pl pt ro rs ru se sg si sk su sv th tj tm tr tw ua uk us uy uz ve vn za \
+    рф рус москва дети онлайн сайт бел укр қаз срб бг";
 
 #[cfg(test)]
 mod tests {
@@ -371,8 +378,20 @@ mod tests {
         assert_eq!(best("studoi", &apps), Some("Visual Studio Code"));
         // Typed right always wins, two slips are one too many, and short words are taken at their word.
         assert!(score("note", "Notepad") > score("nite", "Notepad"));
-        assert_eq!((best("chorem", &apps), best("dsi", &apps), best("xhrome", &apps)), (None, None, None));
+        assert_eq!((best("chorem", &apps), best("dsi", &apps)), (None, None));
         assert_eq!((score_exact("chorme", "Google Chrome"), score_exact("chrome", "Google Chrome")), (None, score("chrome", "Google Chrome")));
+    }
+    #[test]
+    fn even_the_first_letter_can_be_wrong() {
+        let apps = ["Telegram", "Google Chrome", "Discord", "Steam", "Mouse", "Блокнот"];
+        // A wrong one, two the wrong way round, one too many, one left out.
+        for (typed, name) in [("nelegram", "Telegram"), ("etlegram", "Telegram"), ("ttelegram", "Telegram"), ("elegram", "Telegram"), ("xhrome", "Google Chrome"), ("dteam", "Steam"), ("влокнот", "Блокнот")] {
+            assert_eq!(best(typed, &apps), Some(name), "{typed}");
+        }
+        // It takes more letters to be sure, nothing else may be wrong, and it comes after a slip further on.
+        assert_eq!((best("ream", &apps), best("nelegarm", &apps), best("youse x", &apps)), (None, None, None));
+        assert!(score("nelegram", "Telegram") < score("telegarm", "Telegram"));
+        assert_eq!(score_exact("nelegram", "Telegram"), None);
     }
     #[test]
     fn explicit_urls_need_a_host_instead_of_a_minimum_length() {
@@ -430,7 +449,14 @@ mod tests {
         for q in ["sat.gob.mx", "mercadolibre.com.mx/ofertas", "rae.es", "allegro.cz", "www.gov.br"] {
             assert_eq!(as_url(q), Some(format!("https://{q}")));
         }
-        for q in ["main.py", "run.sh", "README.md", "a.mxl"] {
+        for q in ["amazon.nl", "svt.se", "abc.net.au", "canada.ca", "rozetka.com.ua", "kaspi.kz", "delfi.lv", "bbc.co.uk", "mos.рус", "пример.москва", "lenta.info", "habr.site"] {
+            assert_eq!(as_url(q), Some(format!("https://{q}")));
+        }
+        // What cannot be in the name of a website, such as a word typed in the other layout.
+        for q in [",k.lt", "a_b!.com", "-.nl", "a..nl", "(x).ca"] {
+            assert_eq!(as_url(q), None, "{q}");
+        }
+        for q in ["main.py", "run.sh", "README.md", "a.mxl", "app.pro", "Настройки.ини"] {
             assert_eq!(as_url(q), None, "{q}");
         }
         assert_eq!(shortcut("yt lo fi").unwrap().1, "https://www.youtube.com/results?search_query=lo%20fi");

@@ -68,8 +68,8 @@ fn folder(exe: &str) -> &str {
 fn file(exe: &str) -> &str {
     exe.rsplit('\\').next().unwrap_or(exe)
 }
-/// Whether a program came with the one that started it, so that for a person both are one.
-fn helper(exe: &str, of: &str) -> bool {
+/// Whether a program came with the one that started it, so that for a person both are one. Both in small letters.
+pub(crate) fn helper(exe: &str, of: &str) -> bool {
     // The browser inside other programs. By itself it is nobody.
     if file(exe) == "msedgewebview2.exe" {
         return true;
