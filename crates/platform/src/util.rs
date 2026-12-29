@@ -660,6 +660,11 @@ pub fn idle_seconds() -> u32 {
     }
 }
 
+/// Whether somebody works on this computer from another one. Its own screen says nothing about what they see.
+pub fn remote() -> bool {
+    unsafe { GetSystemMetrics(SM_REMOTESESSION) != 0 }
+}
+
 pub fn user_name() -> String {
     use windows::Win32::Security::Authentication::Identity::*;
     unsafe {

@@ -13,6 +13,7 @@ use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::UI::Controls::{WM_MOUSEHOVER, WM_MOUSELEAVE};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::Shell::*;
@@ -37,6 +38,11 @@ impl Icon {
         !self.hidden && !self.of_windows() && self.image.is_some()
     }
 
+    /// Whether it is known what its program wants to hear of clicks.
+    pub fn hears(&self) -> bool {
+        self.callback != 0
+    }
+
     /// Volume, network, battery and notifications, which Windows itself puts there.
     pub fn of_windows(&self) -> bool {
         (0x7820_AE73..=0x7820_AE76).contains(&(self.guid as u32))
@@ -51,9 +57,17 @@ impl Icon {
     }
 }
 
+/// As it travels between processes.
+fn number(g: &GUID) -> u128 {
+    // SAFETY: both are 16 bytes, and all of them mean something.
+    u128::from_le_bytes(unsafe { std::mem::transmute::<GUID, [u8; 16]>(*g) })
+}
+fn guid_key(guid: u128) -> String {
+    format!("guid:{guid:032x}")
+}
 fn pin_key(r: &Request, by_guid: bool) -> String {
     if by_guid {
-        return format!("guid:{:032x}", r.guid);
+        return guid_key(r.guid);
     }
     icon_key(r.hwnd, r.uid)
 }
@@ -381,6 +395,43 @@ struct Host {
     known: Vec<Known>,
     /// How often the timer has come since the taskbar is this one.
     age: u32,
+    /// At which of these times to see which icons Explorer has and we do not.
+    looks: Vec<u32>,
+    /// When that was done last.
+    looked: u32,
+    newcomers: Newcomers,
+    /// The programs that had an icon at some time.
+    had: HashSet<String>,
+}
+/// Those who listen have answered by then.
+const FIRST_LOOKS: [u32; 3] = [2, 10, 45];
+/// Another program may want to stand in front of Explorer as well, and go there every time we do. It is no use to look then
+/// each time.
+const APART: u32 = 8;
+impl Host {
+    /// Compare with Explorer after so many turns of the timer.
+    fn look_in(&mut self, turns: u32) {
+        let at = self.age + turns;
+        if !self.looks.contains(&at) {
+            self.looks.push(at);
+        }
+    }
+    /// The same when Explorer was in front for a moment, unless there is a look before long anyway.
+    fn look_soon(&mut self) {
+        if !self.looks.iter().any(|l| (self.age..=self.age + APART).contains(l)) {
+            self.look_in((self.looked + APART).saturating_sub(self.age).max(2));
+        }
+    }
+    /// Which icons there are and what is known, if it is time to compare them.
+    fn look_now(&mut self) -> Option<(Vec<Icon>, Vec<Known>)> {
+        let n = self.looks.len();
+        self.looks.retain(|l| *l > self.age);
+        if n == self.looks.len() {
+            return None;
+        }
+        self.looked = self.age;
+        Some((self.icons.clone(), self.known.clone()))
+    }
 }
 
 /// What a program wants to hear when its icon is clicked. Explorer does not tell, so it is remembered for the next time.
@@ -390,7 +441,13 @@ struct Known {
     uid: u32,
     callback: u32,
     version: u32,
+    /// Instead of the number, for those that name their icon by one.
+    guid: u128,
+    /// The class of the window that hears of it.
+    class: String,
 }
+/// A program that has a new number each time it starts would fill the file.
+const OF_ONE: usize = 6;
 impl Known {
     fn file() -> std::path::PathBuf {
         crate::util::data_dir().join("tray.txt")
@@ -400,26 +457,90 @@ impl Known {
             let mut p = l.split('\t');
             let exe = p.next().filter(|e| !e.is_empty())?.to_string();
             let mut n = || p.next()?.parse().ok();
-            Some(Known { exe, uid: n()?, callback: n()?, version: n()? })
+            let (uid, callback, version) = (n()?, n()?, n()?);
+            // Older versions wrote down no more than that.
+            let guid = p.next().and_then(|g| u128::from_str_radix(g, 16).ok()).unwrap_or(0);
+            Some(Known { exe, uid, callback, version, guid, class: p.next().unwrap_or("").into() })
         };
         s.lines().filter_map(one).collect()
     }
     fn write(all: &[Known]) -> String {
-        all.iter().map(|k| format!("{}\t{}\t{}\t{}\n", k.exe, k.uid, k.callback, k.version)).collect()
+        all.iter().map(|k| format!("{}\t{}\t{}\t{}\t{:x}\t{}\n", k.exe, k.uid, k.callback, k.version, k.guid, k.class)).collect()
     }
     /// Whether this is news.
-    fn learn(all: &mut Vec<Known>, i: &Icon, exe: String) -> bool {
-        if i.callback == 0 || i.guid != 0 || exe.is_empty() {
+    fn learn(all: &mut Vec<Known>, i: &Icon, exe: String, class: String) -> bool {
+        if i.callback == 0 || exe.is_empty() {
             return false;
         }
-        let new = Known { exe, uid: i.uid, callback: i.callback, version: i.version };
-        match all.iter_mut().find(|k| k.exe == new.exe && k.uid == new.uid) {
+        let new = Known { exe, uid: i.uid, callback: i.callback, version: i.version, guid: i.guid, class };
+        match all.iter_mut().find(|k| k.exe == new.exe && k.names(new.guid, new.uid)) {
             Some(k) if *k == new => return false,
             Some(k) => *k = new,
-            None => all.push(new),
+            None => {
+                let exe = new.exe.clone();
+                all.push(new);
+                if all.iter().filter(|k| k.exe == exe).count() > OF_ONE {
+                    all.remove(all.iter().position(|k| k.exe == exe).unwrap_or(0));
+                }
+            }
         }
         true
     }
+}
+
+impl Known {
+    fn names(&self, guid: u128, uid: u32) -> bool {
+        self.guid == guid && (guid != 0 || self.uid == uid)
+    }
+    /// What is known about an icon, or else about another one of the same window: only its number is a new one then.
+    fn find<'a>(all: &'a [Known], exe: &str, guid: u128, uid: u32, class: &str) -> Option<&'a Known> {
+        let of = || all.iter().rev().filter(|k| k.exe == exe);
+        of().find(|k| k.names(guid, uid)).or_else(|| of().find(|k| !class.is_empty() && k.class == class && (k.guid != 0) == (guid != 0)))
+    }
+}
+
+/// Programs that have started since the last look. One that had an icon before should soon have it again.
+#[derive(Default)]
+struct Newcomers {
+    seen: HashSet<u32>,
+    due: Vec<(String, u32)>,
+}
+/// When to see to it that it has, in turns of the timer since it came: some take their time, above all while Windows starts.
+const LOOKS: [u32; 4] = [3, 10, 30, 90];
+impl Newcomers {
+    /// `names` is only asked when there are new ones; `had` are the programs that had an icon before.
+    fn came(&mut self, now: HashSet<u32>, age: u32, names: impl FnOnce() -> HashMap<u32, String>, had: &HashSet<String>) {
+        let new: Vec<u32> = now.difference(&self.seen).copied().collect();
+        // Those that were there first have their own times.
+        let first = self.seen.is_empty();
+        self.seen = now;
+        if first || new.is_empty() || had.is_empty() {
+            return;
+        }
+        let names = names();
+        for exe in new.iter().filter_map(|p| names.get(p)).filter(|n| had.contains(*n)) {
+            self.due.retain(|d| d.0 != *exe);
+            self.due.extend(LOOKS.map(|l| (exe.clone(), age + l)));
+        }
+    }
+    /// Whose turn it is now.
+    fn due(&mut self, age: u32) -> Vec<String> {
+        let now = self.due.iter().filter(|d| d.1 <= age).map(|d| d.0.clone()).collect();
+        self.due.retain(|d| d.1 > age);
+        now
+    }
+    /// These have one now.
+    fn there(&mut self, exe: &str) {
+        self.due.retain(|d| d.0 != exe);
+    }
+}
+fn pids() -> HashSet<u32> {
+    use windows::Win32::System::ProcessStatus::K32EnumProcesses;
+    let mut all = vec![0u32; 4096];
+    let mut n = 0;
+    let ok = unsafe { K32EnumProcesses(all.as_mut_ptr(), size_of_val(&all[..]) as u32, &mut n) }.as_bool();
+    all.truncate(if ok { n as usize / 4 } else { 0 });
+    all.into_iter().collect()
 }
 
 /// The file names of all processes, in small letters. Also of those that let nobody look at them.
@@ -457,34 +578,53 @@ fn all_windows() -> Vec<HWND> {
 }
 /// The icons Explorer has and we do not. Programs that were there first are asked to send theirs again, but those of the system
 /// and of administrators do not listen to us. Windows remembers what every icon looked like, and Explorer says whether it
-/// has the one of a window. Must not be called while `HOST` is borrowed: the question comes by our own window.
+/// has the one of a window, or the one with a GUID. Must not be called while `HOST` is borrowed: the question comes by our
+/// own window.
 fn unheard(have: &[Icon], known: &[Known]) -> Vec<Icon> {
     use crate::util::{reg_bytes, reg_keys, reg_text, reg_u32};
-    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
-    const KEY: &str = r"Control Panel\NotifyIconSettings";
     let names = processes();
     let windows: Vec<(HWND, &str)> = all_windows().into_iter().filter_map(|h| Some((h, names.get(&window_pid(id(h)))?.as_str()))).collect();
     let mut out: Vec<Icon> = vec![];
     for k in reg_keys(HKEY_CURRENT_USER, KEY) {
         let at = format!("{KEY}\\{k}");
         let Some(path) = reg_text(HKEY_CURRENT_USER, &at, "ExecutablePath") else { continue };
-        let Some(uid) = reg_u32(HKEY_CURRENT_USER, &at, "UID") else { continue };
-        let exe = path.rsplit('\\').next().unwrap_or("").to_lowercase();
-        let own = |h: isize| names.get(&window_pid(h)).is_some_and(|n| *n == exe);
-        if have.iter().chain(&out).any(|i| i.uid == uid && own(i.hwnd)) {
+        let guid = reg_text(HKEY_CURRENT_USER, &at, "IconGuid").and_then(|g| crate::apps::class(&g)).unwrap_or(GUID::zeroed());
+        let named = number(&guid);
+        let uid = match reg_u32(HKEY_CURRENT_USER, &at, "UID") {
+            Some(uid) => uid,
+            None if named != 0 => 0,
+            None => continue,
+        };
+        let exe = file_name(&path);
+        // Its own icons, such as the one for taking out a drive, are often there without being seen.
+        if named != 0 && exe == "explorer.exe" {
             continue;
         }
-        let there = windows.iter().filter(|w| w.1 == exe).map(|w| w.0).find(|h| {
-            let who = NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: *h, uID: uid, guidItem: GUID::zeroed() };
+        let own = |h: isize| names.get(&window_pid(h)).is_some_and(|n| *n == exe);
+        if have.iter().chain(&out).any(|i| i.guid == named && if named != 0 { true } else { i.uid == uid && own(i.hwnd) }) {
+            continue;
+        }
+        let has = |h: HWND| {
+            let who = NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: h, uID: uid, guidItem: guid };
             unsafe { Shell_NotifyIconGetRect(&who) }.is_ok()
-        });
+        };
+        let mut own = windows.iter().filter(|w| w.1 == exe).map(|w| w.0);
+        let there = if named == 0 {
+            own.find(|h| has(*h))
+        } else {
+            // Explorer finds it by its GUID alone, so it takes some knowledge which window hears of it.
+            let class = known.iter().find(|k| k.exe == exe && k.guid == named).map_or("", |k| k.class.as_str());
+            let all: Vec<HWND> = own.collect();
+            all.iter().find(|h| !class.is_empty() && crate::wins::class(**h) == class).or(all.first()).copied().filter(|_| has(HWND::default()))
+        };
         let Some(h) = there else { continue };
         let image = reg_bytes(HKEY_CURRENT_USER, &at, "IconSnapshot").and_then(|b| image::decode(&b, 64).ok());
-        let how = known.iter().find(|k| k.exe == exe && k.uid == uid);
+        let how = Known::find(known, &exe, named, uid, &crate::wins::class(h));
         out.push(Icon {
             hwnd: id(h),
             uid,
-            pin_key: icon_key(id(h), uid),
+            guid: named,
+            pin_key: if named != 0 { guid_key(named) } else { icon_key(id(h), uid) },
             tip: reg_text(HKEY_CURRENT_USER, &at, "InitialTooltip").unwrap_or_default(),
             image: image.map(Into::into),
             callback: how.map_or(0, |k| k.callback),
@@ -493,6 +633,20 @@ fn unheard(have: &[Icon], known: &[Known]) -> Vec<Icon> {
         });
     }
     out
+}
+/// Where Windows remembers every icon there has ever been.
+const KEY: &str = r"Control Panel\NotifyIconSettings";
+/// The programs that had one.
+fn had_icons() -> HashSet<String> {
+    let of = |k: String| Some(file_name(&crate::util::reg_text(HKEY_CURRENT_USER, &format!("{KEY}\\{k}"), "ExecutablePath")?));
+    crate::util::reg_keys(HKEY_CURRENT_USER, KEY).into_iter().filter_map(of).filter(|n| !n.is_empty() && n != "explorer.exe").collect()
+}
+fn file_name(path: &str) -> String {
+    path.rsplit('\\').next().unwrap_or("").to_lowercase()
+}
+/// What is found of all icons without anybody being asked, for looking into it.
+pub fn found_anyway() -> Vec<Icon> {
+    unheard(&[], &Known::read(&std::fs::read_to_string(Known::file()).unwrap_or_default()))
 }
 thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
@@ -804,8 +958,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         Some(changed) => {
                             ok = LRESULT(1);
                             if let Some(i) = host.icons.iter().find(|i| i.hwnd == r.hwnd && i.uid == r.uid) {
-                                let news = i.callback != 0 && !host.known.iter().any(|k| (k.uid, k.callback, k.version) == (i.uid, i.callback, i.version));
-                                if news && Known::learn(&mut host.known, i, processes().remove(&window_pid(i.hwnd)).unwrap_or_default()) {
+                                let news =
+                                    i.callback != 0 && !host.known.iter().any(|k| (k.guid, k.callback, k.version) == (i.guid, i.callback, i.version) && k.names(i.guid, i.uid) && !k.class.is_empty());
+                                if news && Known::learn(&mut host.known, i, processes().remove(&window_pid(i.hwnd)).unwrap_or_default(), crate::wins::class(hwnd(i.hwnd))) {
                                     let _ = smooth_core::store::write_atomic(&Known::file(), Known::write(&host.known).as_bytes());
                                 }
                             }
@@ -855,7 +1010,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             WM_TIMER if w.0 == LOOK => {
                 let windows = owners();
-                call(HOST.with_borrow_mut(|host| host.as_mut().map(|host| host.asked.missing(windows, &host.icons, window_pid))).unwrap_or_default());
+                let ask = HOST.with_borrow_mut(|host| {
+                    let host = host.as_mut()?;
+                    // For those who do not answer.
+                    host.look_in(1);
+                    Some(host.asked.missing(windows, &host.icons, window_pid))
+                });
+                call(ask.unwrap_or_default());
                 LRESULT(0)
             }
             WM_TIMER => {
@@ -883,26 +1044,46 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     host.icons.retain(|i| IsWindow(Some(hwnd(i.hwnd))).as_bool());
                     if bar != host.restart.bar {
                         host.asked = Asked::default();
-                        host.age = 0;
+                        (host.age, host.looks, host.looked, host.newcomers.due) = (0, FIRST_LOOKS.into(), 0, vec![]);
                     }
                     host.age += 1;
                     ask = host.restart.tick(bar, first == Some(h), &host.icons, window_pid);
                     if back {
                         let more = host.asked.missing(owners(), &host.icons, window_pid);
                         ask.extend(more.into_iter().filter(|w| !ask.contains(w)).collect::<Vec<_>>());
+                        host.look_soon();
+                    }
+                    host.newcomers.came(pids(), host.age, processes, &host.had);
+                    let late = host.newcomers.due(host.age);
+                    if !late.is_empty() {
+                        let names = processes();
+                        let of = |w: isize| names.get(&window_pid(w));
+                        for exe in late {
+                            if host.icons.iter().any(|i| of(i.hwnd) == Some(&exe)) {
+                                host.newcomers.there(&exe);
+                                continue;
+                            }
+                            // It is asked first, and Explorer when it has had the time to answer.
+                            let its: Vec<isize> = owners().into_iter().filter(|w| of(*w) == Some(&exe) && !ask.contains(w)).collect();
+                            ask.extend(its.into_iter().filter(|w| host.asked.again(*w)));
+                            host.look_in(1);
+                        }
                     }
                     (n != host.icons.len()).then(|| (host.post.clone(), host.icons.clone()))
                 });
                 if let Some((p, i)) = dead {
                     p(Event::Icons(i));
                 }
-                // Those who listen have answered by then.
-                let look = HOST.with_borrow(|host| host.as_ref().filter(|host| matches!(host.age, 2 | 10 | 45)).map(|host| (host.icons.clone(), host.known.clone())));
+                let look = HOST.with_borrow_mut(|host| host.as_mut()?.look_now());
+                if look.is_some() {
+                    let had = had_icons();
+                    HOST.with_borrow_mut(|host| host.iter_mut().for_each(|host| host.had = had.clone()));
+                }
                 if let Some(more) = look.map(|(have, known)| unheard(&have, &known)).filter(|m| !m.is_empty()) {
                     let now = HOST.with_borrow_mut(|host| {
                         let host = host.as_mut()?;
                         for i in more {
-                            if !host.icons.iter().any(|x| x.matches(0, i.hwnd, i.uid)) {
+                            if !host.icons.iter().any(|x| x.matches(i.guid, i.hwnd, i.uid)) {
                                 host.icons.push(i);
                             }
                         }
@@ -942,7 +1123,21 @@ pub fn start(post: Post<Event>) {
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() };
         RegisterClassW(&wc);
         let known = Known::read(&std::fs::read_to_string(Known::file()).unwrap_or_default());
-        HOST.set(Some(Host { icons: vec![], badges: Badges::new(), progress: HashMap::new(), post, restart: Restart::default(), asked: Asked::default(), calls: 0, known, age: 0 }));
+        HOST.set(Some(Host {
+            icons: vec![],
+            badges: Badges::new(),
+            progress: HashMap::new(),
+            post,
+            restart: Restart::default(),
+            asked: Asked::default(),
+            calls: 0,
+            known,
+            age: 0,
+            looks: FIRST_LOOKS.into(),
+            looked: 0,
+            newcomers: Newcomers::default(),
+            had: HashSet::new(),
+        }));
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None) else { return };
         // Programs look for the notification area inside.
         let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
@@ -1159,11 +1354,11 @@ mod tests {
     fn remembers_how_to_click() {
         let i = |uid, callback, version| Icon { hwnd: 7, uid, callback, version, ..Default::default() };
         let mut all = vec![];
-        assert!(Known::learn(&mut all, &i(1051, 0x8001, 0), "nvidia.exe".into()));
-        assert!(!Known::learn(&mut all, &i(1051, 0x8001, 0), "nvidia.exe".into()));
-        assert!(Known::learn(&mut all, &i(1051, 0x8001, 4), "nvidia.exe".into()));
-        assert!(!Known::learn(&mut all, &i(1, 0, 4), "nvidia.exe".into()) && !Known::learn(&mut all, &i(1, 5, 4), String::new()));
-        assert!(Known::learn(&mut all, &i(1, 0x400, 3), "steam.exe".into()));
+        assert!(Known::learn(&mut all, &i(1051, 0x8001, 0), "nvidia.exe".into(), "Tray".into()));
+        assert!(!Known::learn(&mut all, &i(1051, 0x8001, 0), "nvidia.exe".into(), "Tray".into()));
+        assert!(Known::learn(&mut all, &i(1051, 0x8001, 4), "nvidia.exe".into(), "Tray".into()));
+        assert!(!Known::learn(&mut all, &i(1, 0, 4), "nvidia.exe".into(), "Tray".into()) && !Known::learn(&mut all, &i(1, 5, 4), String::new(), String::new()));
+        assert!(Known::learn(&mut all, &i(1, 0x400, 3), "steam.exe".into(), "Tray".into()));
         assert_eq!(Known::read(&Known::write(&all)), all);
         assert_eq!((all.len(), all[0].version), (2, 4));
         assert_eq!(Known::read("a.exe\t1\t2\nnonsense\n\t1\t2\t3\nb.exe\t1\t2\t-3\n"), []);
@@ -1208,6 +1403,81 @@ mod tests {
         assert!(go(&mut l, 7));
         assert_eq!((l[0].uid, l[0].callback, l[0].tip.as_str()), (7, 1234, "x"));
         assert_eq!(apply(&mut l, &parse(&wire(ADD, 7, 7, "x")).unwrap(), |_| None, drop), Some(false), "added properly later, it stays one icon");
+    }
+    #[test]
+    fn what_is_known_of_an_icon_is_found_again() {
+        let icon = |uid, guid, callback| Icon { uid, guid, callback, version: 4, ..Default::default() };
+        let mut all = vec![];
+        let mut learn = |i: &Icon, exe: &str, class: &str| Known::learn(&mut all, i, exe.into(), class.into());
+        assert!(learn(&icon(0, 0xABCD, 0x401), "chat.exe", "Electron_NotifyIconHostWindow"));
+        assert!(learn(&icon(1, 0, 0x402), "chat.exe", "Other"));
+        assert!((10..30).all(|uid| learn(&icon(uid, 0, 0x8001), "battery.exe", "Tray")), "another number each time");
+        assert_eq!(all.len(), 2 + OF_ONE);
+        assert_eq!(Known::read(&Known::write(&all)), all);
+        let find = |exe, guid, uid, class| Known::find(&all, exe, guid, uid, class).map(|k| k.callback);
+        assert_eq!([find("chat.exe", 0xABCD, 9, ""), find("chat.exe", 0, 1, "")], [Some(0x401), Some(0x402)]);
+        assert_eq!((find("battery.exe", 0, 99, "Tray"), find("battery.exe", 0, 99, "Main")), (Some(0x8001), None), "a new number, but the window it always had");
+        // Written by an older version.
+        let old = Known::read("steam.exe\t1\t1025\t0\n");
+        assert_eq!((old.len(), Known::find(&old, "steam.exe", 0, 1, "Any").map(|k| k.callback)), (1, Some(1025)));
+    }
+    #[test]
+    fn a_program_that_comes_later_is_looked_after() {
+        let had: HashSet<String> = ["steam.exe".into()].into();
+        let names = || HashMap::from([(1, "steam.exe".to_string()), (2, "steam.exe".into()), (3, "notepad.exe".into())]);
+        let mut n = Newcomers::default();
+        n.came([1].into(), 1, names, &had);
+        assert!((1..200).all(|age| n.due(age).is_empty()), "it was there first");
+        n.came([1, 3].into(), 5, names, &had);
+        assert!((5..200).all(|age| n.due(age).is_empty()), "that one never had an icon");
+        n.came([1, 2, 3].into(), 10, names, &had);
+        assert_eq!((10..200).filter(|age| !n.due(*age).is_empty()).collect::<Vec<_>>(), LOOKS.map(|l| 10 + l));
+        n.came([1, 3].into(), 200, names, &had);
+        n.came([1, 2, 3].into(), 210, || panic!("nobody asks for nothing"), &HashSet::new());
+        n.came([1, 3].into(), 220, names, &had);
+        n.came([1, 2, 3].into(), 230, names, &had);
+        n.there("steam.exe");
+        assert!((230..400).all(|age| n.due(age).is_empty()), "its icon has come");
+    }
+    #[test]
+    fn whoever_fights_for_the_first_place_does_not_keep_us_busy() {
+        let mut h = Host {
+            icons: vec![],
+            badges: Badges::new(),
+            progress: HashMap::new(),
+            post: Arc::new(|_| {}),
+            restart: Restart::default(),
+            asked: Asked::default(),
+            calls: 0,
+            known: vec![],
+            age: 0,
+            looks: FIRST_LOOKS.into(),
+            looked: 0,
+            newcomers: Newcomers::default(),
+            had: HashSet::new(),
+        };
+        let mut at = vec![];
+        for age in 1..=600 {
+            h.age = age;
+            h.look_soon();
+            if h.look_now().is_some() {
+                at.push(age);
+            }
+        }
+        assert!(at.len() < 600 / (APART as usize - 1) + 4 && h.looks.len() < 12, "{at:?}");
+        assert!(at.contains(&2) && at.contains(&10));
+        // Once in a while it is seen to soon.
+        (h.age, h.looks, h.looked) = (1000, vec![], 600);
+        h.look_soon();
+        assert_eq!(h.looks, [1002]);
+    }
+    #[test]
+    fn a_guid_is_the_same_number_as_in_a_request() {
+        // The volume of Windows, whose first part is told by its number.
+        let g = crate::apps::class("{7820AE73-23E3-4229-82C1-E41CB67D5B9C}").unwrap();
+        assert_eq!(number(&g) as u32, 0x7820_AE73);
+        assert!(Icon { guid: number(&g), ..Default::default() }.of_windows());
+        assert_eq!(number(&GUID::zeroed()), 0);
     }
     #[test]
     fn a_click_is_told_in_the_way_that_was_asked_for() {

@@ -202,6 +202,35 @@ fn main() {
             "tidy" => util::give_back(),
             // Time to look at the process from outside.
             "pause" => wait(4000),
+            // Without asking any program, and without standing in front of Explorer.
+            "tray-found" => {
+                let t = Instant::now();
+                let all = tray::found_anyway();
+                println!("{} in {:?}", all.len(), t.elapsed());
+                for i in all {
+                    println!("{} uid={} {} | {} | picture={} clicks={}", tray::owner_exe(&i), i.uid, i.pin_key, i.tip.replace('\n', " "), i.image.is_some(), i.hears());
+                }
+            }
+            // Starts `deaf`, whose icon goes past us, and tells when we have it all the same.
+            "tray-late" => {
+                let t = Instant::now();
+                tray::start(std::sync::Arc::new(move |e| {
+                    if let tray::Event::Icons(v) = e {
+                        println!(
+                            "{:5.1} s: {}",
+                            t.elapsed().as_secs_f32(),
+                            v.iter().map(|i| format!("{} uid={} \"{}\"", tray::owner_exe(i), i.uid, i.tip.lines().next().unwrap_or(""))).collect::<Vec<_>>().join(", ")
+                        );
+                    }
+                }));
+                wait(9000);
+                let deaf = std::env::current_exe().unwrap().with_file_name("deaf.exe");
+                println!("{:5.1} s: deaf begins", t.elapsed().as_secs_f32());
+                let mut p = std::process::Command::new(deaf).args(std::env::args().skip(2).chain(["25".into()]).rev()).spawn().unwrap();
+                let _ = p.wait();
+                wait(3000);
+                tray::stop();
+            }
             "tray" => {
                 let (tx, rx) = std::sync::mpsc::channel();
                 tray::start(std::sync::Arc::new(move |e| {
