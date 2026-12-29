@@ -5,6 +5,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::MONO;
 use smooth_compose::{Align, TextStyle};
+use smooth_core::desk::{signs, Look, COLOURS};
 use smooth_core::i18n::{plural, tr};
 use smooth_core::{rect, Rect};
 
@@ -15,6 +16,8 @@ const BAR: f32 = 52.0;
 const PAPER: f32 = 720.0;
 const GAP: f32 = 12.0;
 const ROW: f32 = 34.0;
+/// One of the signs a folder can have.
+const CELL: f32 = 40.0;
 
 /// The largest `w` × `h` may get without being larger than it is.
 fn fit(size: (u32, u32), most: (f32, f32)) -> (f32, f32) {
@@ -36,7 +39,8 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         Shows::Pages(..) => ((PAPER + PAD * 2.0).min(most.0), most.1),
         Shows::Shelf(s) => (560.0, (s.rows.len() as f32 * ROW + HEAD + PAD).clamp(220.0, most.1.min(620.0))),
         Shows::Sound(..) => (460.0, HEAD + 120.0 + BAR),
-        Shows::Reading | Shows::Folder(..) | Shows::Other(_) => (420.0, HEAD + 170.0),
+        Shows::Folder(..) => (460.0, HEAD + 154.0 + 44.0 + 2.0 * CELL + 58.0 + PAD),
+        Shows::Reading | Shows::Other(_) => (420.0, HEAD + 170.0),
     }
 }
 
@@ -94,9 +98,15 @@ pub fn draw(ui: &mut Ui) {
         Shows::Pages(_, s) => ui.out.body = Some((a, s.iter().map(|s| paper(*s, a.w) + GAP).sum())),
         Shows::Shelf(s) if s.rows.is_empty() => ui.empty(a, g::STASH, said("Nothing in here", "Здесь пусто"), ""),
         Shows::Shelf(s) => ui.out.body = Some((a, s.rows.len() as f32 * ROW)),
-        Shows::Folder(folders, files) => {
-            ui.picture(&IconRef::File(g.path.clone()), a.cut_top(100.0).center(76.0, 76.0));
-            ui.center(&format!("{} · {}", plural(*folders, "folder", "folders"), plural(*files, "file", "files")), a.cut_top(30.0), 13.5, 400, c.text);
+        Shows::Folder(folders, files, look) => {
+            let r = a.cut_top(118.0).center(108.0, 108.0);
+            match look.and_then(|l| st.icon(&format!("{}{}", crate::desk::FOLDER, l.key()))) {
+                Some(b) => ui.p.image_fit(&b, r, 1.0),
+                None => ui.picture(&IconRef::File(g.path.clone()), r.center(80.0, 80.0)),
+            }
+            ui.center(&format!("{} · {}", plural(*folders, "folder", "folders"), plural(*files, "file", "files")), a.cut_top(28.0), 13.0, 400, c.dim);
+            a.cut_top(8.0);
+            folder(ui, a, &g.path, &g.name, *look);
         }
         Shows::Other(b) => {
             let r = a.cut_top(116.0);
@@ -106,6 +116,50 @@ pub fn draw(ui: &mut Ui) {
             }
             ui.center(said("There is no preview for this kind", "Для таких файлов просмотра нет"), a.cut_top(28.0), 12.5, 400, c.faint);
         }
+    }
+}
+/// The colours and the signs a folder can have. A click is all it takes.
+fn folder(ui: &mut Ui, mut a: Rect, path: &str, name: &str, look: Option<Look>) {
+    let c = ui.c;
+    // Without a look of ours it begins with what its name suggests.
+    let now = look.unwrap_or_else(|| Look::guess(name));
+    let act = |l: Look| Act::Desk(DeskAct::Look(path.into(), Some(l)));
+    for (n, (col, r)) in COLOURS.into_iter().zip(a.cut_top(44.0).columns(COLOURS.len(), 0.0)).enumerate() {
+        let r = r.center(32.0, 32.0);
+        let on = look.is_some_and(|l| l.colour == col);
+        if on {
+            ui.p.circle(r.cx(), r.cy(), 16.0, c.text);
+            ui.p.circle(r.cx(), r.cy(), 14.0, smooth_core::color::Color::BLACK);
+        }
+        ui.p.circle(r.cx(), r.cy(), 12.0, smooth_core::color::rgb(col));
+        let what = format!("{} {}", said("Colour", "Цвет"), n + 1);
+        ui.spot(r, &what, 16.0, act(Look { colour: col, ..now })).role = Role::Radio(on);
+    }
+    let all: Vec<Option<char>> = std::iter::once(None).chain(signs().map(Some)).collect();
+    let across = all.len().div_ceil(2);
+    for row in all.chunks(across) {
+        for (s, r) in row.iter().zip(a.cut_top(CELL).columns(across, 0.0)) {
+            let r = r.center(34.0, 34.0);
+            let on = look.is_some_and(|l| l.sign == *s);
+            if on {
+                ui.p.fill(r, 10.0, c.card);
+                ui.p.stroke(r, 10.0, 1.5, c.accent);
+            }
+            match s {
+                Some(s) => ui.p.icon(*s, r, 16.0, if on { c.text } else { c.dim }),
+                None => ui.p.fill(r.center(12.0, 2.0), 1.0, c.dim),
+            }
+            let what = s.map_or(said("No sign", "Без знака").into(), |s| format!("{} {:X}", said("Sign", "Знак"), s as u32));
+            ui.spot(r, &what, 10.0, act(Look { sign: *s, ..now })).role = Role::Radio(on);
+        }
+    }
+    let foot = a.cut_bottom(34.0);
+    if look.is_some() {
+        let label = said("As it was", "Вернуть как было");
+        let w = ui.p.measure(label, 13.0, 600) + 32.0;
+        ui.button(foot.center(w, 32.0), None, label, Kind::Normal, Act::Desk(DeskAct::Look(path.into(), None)));
+    } else {
+        ui.center(said("Choose a colour or a sign", "Выберите цвет или знак"), foot, 12.5, 400, c.faint);
     }
 }
 /// What kind of thing it is, in a few words.

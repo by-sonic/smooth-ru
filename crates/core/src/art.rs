@@ -241,8 +241,10 @@ pub fn folder(col: Color, sign: Option<&Art>) -> Art {
             let there = px >= 0 && py >= 0 && px < s.w as i32 && py < s.h as i32;
             if there { s.at(px, py)[3] / 255.0 } else { 0.0 }
         };
-        c.lay(|x, y| with(mix(base, black, 0.55), on(x, y - 3.0) * 0.30));
-        c.lay(|x, y| with(white, on(x, y) * 0.97));
+        // The lines of the font are thin. Here they have to be seen from afar.
+        let bold = |x: f32, y: f32| [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].iter().map(|o| on(x + o.0, y + o.1)).fold(0.0, f32::max);
+        c.lay(|x, y| with(mix(base, black, 0.55), bold(x, y - 3.0) * 0.30));
+        c.lay(|x, y| with(white, bold(x, y) * 0.97));
     }
     c.done()
 }

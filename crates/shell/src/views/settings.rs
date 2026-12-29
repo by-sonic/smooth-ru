@@ -4,6 +4,7 @@ use super::welcome::mark;
 use crate::said;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::art::Paper;
 use smooth_core::config::*;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{percent, plural, tr};
@@ -23,6 +24,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::APPS, tr("Bar")),
+        Page::Desktop => (g::SCREEN, said("Desktop", "Рабочий стол")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
@@ -162,6 +164,29 @@ impl List<'_, '_, '_> {
             }
         }
     }
+    /// The wallpapers, three in a row. Each picture shows its day and its evening.
+    fn papers(&mut self, now: &str) {
+        for row in Paper::ALL.chunks(3) {
+            for (p, r) in row.iter().zip(self.a.cut_top(128.0).columns(3, 10.0)) {
+                if self.dry {
+                    continue;
+                }
+                let (c, on) = (self.ui.c, p.id() == now);
+                let r = rect(r.x, r.y + 3.0, r.w, r.h - 6.0);
+                let pic = rect(r.x, r.y, r.w, r.h - 24.0);
+                match self.ui.st.icon(&format!("{}{}", crate::desk::PAPER, p.id())) {
+                    Some(b) => self.ui.p.image(&b, pic, ROW_RADIUS, 1.0),
+                    None => self.ui.p.fill(pic, ROW_RADIUS, c.card),
+                }
+                if on {
+                    self.ui.p.stroke(pic, ROW_RADIUS, 3.0, c.accent);
+                }
+                let name = paper_name(*p);
+                self.ui.center(name, rect(r.x, r.bottom() - 21.0, r.w, 20.0), 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+                self.ui.spot(r, name, ROW_RADIUS, Act::Desk(DeskAct::Paper(Some(*p)))).role = Role::Radio(on);
+            }
+        }
+    }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
@@ -178,6 +203,16 @@ macro_rules! picks {
     };
 }
 
+fn paper_name(p: Paper) -> &'static str {
+    match p {
+        Paper::Waves => said("Waves", "Волны"),
+        Paper::Glow => said("Glow", "Сияние"),
+        Paper::Dunes => said("Dunes", "Дюны"),
+        Paper::Peaks => said("Lake", "Озеро"),
+        Paper::Petals => said("Petals", "Лепестки"),
+        Paper::Ribbons => said("Glass", "Стекло"),
+    }
+}
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
@@ -316,6 +351,31 @@ fn rows(l: &mut List, p: Page) {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
             }
+        }
+        Page::Desktop => {
+            let d = &cfg.desktop;
+            l.section(said("Icons", "Значки"));
+            let what = said("Shortcuts of one shape, as on a Mac", "Ярлыки одной формы, как на Mac");
+            l.switch(said("Programs on tiles", "Программы на плитках"), what, d.tiles, Act::Desk(DeskAct::Tiles(!d.tiles)));
+            let what = said("Colour and sign by name. To change one, press Space on it", "Цвет и знак по названию. Сменить: пробел на папке");
+            l.switch(said("Folders of glass", "Папки из стекла"), what, d.folders, Act::Desk(DeskAct::Folders(!d.folders)));
+            if st.desk.shared > 0 {
+                let title = format!("{}: {}", said("Shared shortcuts", "Общие ярлыки"), st.desk.shared);
+                let what = said("All users see them, so Windows will ask", "Их видят все пользователи, поэтому Windows спросит");
+                l.button(&title, what, if d.tiles { said("Change", "Сменить") } else { said("Give back", "Вернуть") }, Act::Desk(DeskAct::Shared));
+            }
+            let size = |label: &str, px: i32| (label.to_string(), d.icon == px, Act::Desk(DeskAct::Size(px)));
+            l.choose(said("Size of the icons", "Размер значков"), "", &[size(said("As before", "Как было"), 0), size("48", 48), size("64", 64), size("80", 80)]);
+            let what = said("They go back when Windows has moved them", "Вернутся сами, если Windows их сдвинет");
+            l.toggle(said("Remember their places", "Помнить места"), what, d.places, |c| c.desktop.places ^= true);
+            l.section(tr("Wallpaper"));
+            l.papers(&d.paper);
+            let what = said("By day from 7 to 19, then the evening", "С 7 до 19 дневные, потом вечерние");
+            l.pick(said("Light", "Освещение"), what, picks!(d.shade, desktop.shade; said("By the clock", "По часам") => Shade::Auto, said("Day", "День") => Shade::Light, said("Evening", "Вечер") => Shade::Dark));
+            l.button(said("A picture of your own", "Своя картинка"), "", said("Choose…", "Выбрать…"), Act::Desk(DeskAct::OwnPaper));
+            l.section(said("Undo", "Отмена"));
+            let what = said("Icons, folders, their size and the wallpaper", "Значки, папки, размер и обои");
+            l.button(said("Put everything back", "Вернуть всё как было"), what, said("Put back", "Вернуть"), Act::Desk(DeskAct::Back));
         }
         Page::Home => {
             l.section(tr("What the pill opens"));

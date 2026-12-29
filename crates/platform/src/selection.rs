@@ -38,14 +38,23 @@ pub fn selected(window: isize) -> Option<String> {
         focused.filter(|f| picked.contains(f)).or(picked.into_iter().next())
     }
 }
-unsafe fn browser(front: HWND) -> Option<IShellBrowser> {
+fn of(d: IDispatch) -> Option<IShellBrowser> {
+    unsafe { d.cast::<IServiceProvider>().ok()?.QueryService(&SID_STopLevelBrowser).ok() }
+}
+/// The part of Explorer that shows the desktop.
+pub(crate) fn desktop() -> Option<IShellBrowser> {
     unsafe {
         let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).ok()?;
-        let of = |d: IDispatch| -> Option<IShellBrowser> { d.cast::<IServiceProvider>().ok()?.QueryService(&SID_STopLevelBrowser).ok() };
+        let (mut h, nothing) = (0, VARIANT::default());
+        of(all.FindWindowSW(&VARIANT::from(CSIDL_DESKTOP as i32), &nothing, SWC_DESKTOP, &mut h, SWFO_NEEDDISPATCH).ok()?)
+    }
+}
+unsafe fn browser(front: HWND) -> Option<IShellBrowser> {
+    unsafe {
         if is_desktop(&class(front)) {
-            let (mut h, nothing) = (0, VARIANT::default());
-            return of(all.FindWindowSW(&VARIANT::from(CSIDL_DESKTOP as i32), &nothing, SWC_DESKTOP, &mut h, SWFO_NEEDDISPATCH).ok()?);
+            return desktop();
         }
+        let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).ok()?;
         // Every tab is one of them, and all of a window say the same window. The one that is seen is the topmost.
         let tab = FindWindowExW(Some(front), None, w!("ShellTabWindowClass"), None).ok();
         let mut only = None;

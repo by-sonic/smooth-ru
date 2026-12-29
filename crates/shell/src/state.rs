@@ -103,6 +103,7 @@ pub enum Page {
     General,
     Look,
     Bar,
+    Desktop,
     Home,
     Search,
     Alerts,
@@ -113,7 +114,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Desktop, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -284,6 +285,7 @@ pub enum Act {
     Tray(usize),
     TrayMenu(usize),
     Wallpaper(String),
+    Desk(DeskAct),
     ScreenDay(i64),
     Url(String),
     Reveal(String),
@@ -306,6 +308,36 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+}
+
+/// Changes to the desktop itself.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DeskAct {
+    Tiles(bool),
+    Folders(bool),
+    /// The icons everybody on this computer sees, for which Windows asks.
+    Shared,
+    Size(i32),
+    Paper(Option<smooth_core::art::Paper>),
+    OwnPaper,
+    /// How a folder looks, or as it was.
+    Look(String, Option<smooth_core::desk::Look>),
+    /// Everything as it was.
+    Back,
+}
+/// What is known about it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Desk {
+    /// Icons are being changed.
+    pub busy: bool,
+    /// Shared shortcuts that wait for an administrator, and those that have a tile.
+    pub shared: usize,
+    pub common: usize,
+    pub watched: bool,
+    /// The wallpaper that was hung up last, and whether it is the one for the evening.
+    pub hung: Option<(smooth_core::art::Paper, bool)>,
+    /// Somebody has just chosen it.
+    pub chosen: bool,
 }
 
 /// The typeface of Apple, which everybody has to get there.
@@ -494,6 +526,7 @@ pub struct State {
     pub by: (By, bool),
     /// The programs whose processes are shown one by one.
     pub opened: HashSet<String>,
+    pub desk: Desk,
     /// What services a process has, by its number.
     pub services: HashMap<u32, String>,
     /// Processes with a window that does not answer.
@@ -609,6 +642,7 @@ impl State {
             procs: vec![],
             by: (By::Memory, false),
             opened: Default::default(),
+            desk: Desk::default(),
             services: Default::default(),
             hung: Default::default(),
             counts: Default::default(),

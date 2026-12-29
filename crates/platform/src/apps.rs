@@ -554,6 +554,10 @@ fn wait_loop(mut sources: Vec<Source>, stop: Option<HANDLE>, post: Post<()>) {
     }
 }
 
+/// Reports whenever something comes into one of these folders, leaves it, or is renamed.
+pub(crate) fn watch_dirs(name: &str, dirs: Vec<PathBuf>, post: Post<()>) {
+    crate::util::thread(name, move || wait_loop(dirs.iter().filter_map(|d| Source::dir(d, false)).collect(), None, post));
+}
 /// Reports whenever apps are installed or removed; sleeps in between.
 pub fn watch(post: Post<()>) {
     crate::util::thread("apps-watch", move || {

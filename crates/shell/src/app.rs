@@ -52,6 +52,10 @@ pub enum Tick {
     Work,
     /// Is another file selected now?
     Glance,
+    /// Are the icons of the desktop where they belong?
+    Places,
+    /// Something new may lie on the desktop.
+    Desk,
     Cover,
     Tip,
     /// The pointer left a preview.
@@ -250,6 +254,11 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// Where the icons of the desktop belong, and how often to look at them again.
+    pub places: Option<smooth_core::desk::Grid>,
+    pub settling: u32,
+    pub on_desk: bool,
+    pub screens_were: String,
     quit: bool,
 }
 
@@ -365,6 +374,10 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            places: None,
+            settling: 0,
+            on_desk: false,
+            screens_were: String::new(),
             quit: false,
         };
         a.tidy();
@@ -375,6 +388,7 @@ impl App {
         a.look();
         a.windows();
         a.build()?;
+        a.places_before();
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
         a.take_over();
@@ -602,6 +616,7 @@ impl App {
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
+                self.paper();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
@@ -760,7 +775,12 @@ impl App {
             }
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
-            Tick::Display => self.rebuild(),
+            Tick::Display => {
+                self.rebuild();
+                self.places_new_screens();
+            }
+            Tick::Places => self.places_tick(),
+            Tick::Desk => self.desk(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
@@ -826,6 +846,7 @@ impl App {
                 // SPI_SETDESKWALLPAPER
                 if what == 0x14 {
                     self.wallpaper();
+                    self.paper_changed();
                 }
                 // A language was added or taken away, maybe.
                 self.layout_may_change();
@@ -868,6 +889,7 @@ impl App {
                     s.forget_strip();
                 }
                 self.reserve();
+                self.places_new_explorer();
                 self.after(Tick::Cover, 1500);
             }
             Ev::Strip => {
@@ -1020,6 +1042,7 @@ impl App {
     }
     /// Another window came to the front.
     fn activated(&mut self) {
+        self.desk_front();
         let h = wins::root_owner(wins::foreground());
         if self.screens.iter().any(|s| s.input == h) || h == 0 {
             return;
@@ -1186,7 +1209,12 @@ impl App {
                     }
                     self.dirty |= topic::ICONS;
                 }
+                let first = st.apps.is_empty();
                 st.apps = v;
+                if first {
+                    // Some shortcuts get their picture from the app of the same name.
+                    self.after(Tick::Desk, 1500);
+                }
                 self.mend_pins();
                 self.windows();
                 self.refresh_search();
@@ -1328,6 +1356,13 @@ impl App {
                 }
                 self.dirty |= topic::WALL;
             }
+            Msg::Desk(r) => self.desk_done(r),
+            Msg::DeskChanged => self.later(Tick::Desk, 1500),
+            Msg::Settled => self.places_note(),
+            Msg::Places(key, g) => self.places_are(key, g),
+            Msg::PaperGone => self.paper_gone(),
+            Msg::OwnPaper(p) => self.own_paper(p),
+            Msg::Trouble(what, why) => self.say(&what, &why),
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;
@@ -2392,6 +2427,10 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
+        if was.desktop.shade != now.desktop.shade {
+            self.st.desk.chosen = true;
+            self.paper();
+        }
         if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
             self.start_over();
@@ -2488,9 +2527,11 @@ impl App {
         audio::stop_listening();
         keys::stop();
         tray::stop();
+        let places = self.places_last();
         self.screens.clear();
         if !self.run.trial {
             taskbar::give_back(Duration::from_secs(2));
+            App::places_after(places);
         }
     }
 

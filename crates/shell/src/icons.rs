@@ -34,6 +34,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
         let (n, w, path) = (p.next()?.parse().ok()?, p.next()?.parse().ok()?, p.next()?);
         return smooth_platform::pdf::page(path, n, w).ok();
     }
+    if key.starts_with(crate::desk::FOLDER) || key.starts_with(crate::desk::PAPER) {
+        return crate::desk::picture(key);
+    }
     if let Some(end) = key.strip_prefix(KIND) {
         return apps::kind_icon(end);
     }

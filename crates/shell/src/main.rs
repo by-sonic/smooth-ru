@@ -5,6 +5,7 @@ mod archives;
 mod associations;
 mod clips;
 mod demo;
+mod desk;
 mod drop;
 mod glance;
 mod guard;
@@ -97,6 +98,8 @@ fn main() {
         "--restore" => taskbar::restore(),
         // Another copy of us may not end them, and the user has said that this one may.
         smooth_platform::procs::ARGUMENT => std::process::exit(smooth_platform::procs::serve(&args[1..])),
+        // The same for icons that everybody on this computer sees.
+        smooth_platform::desktop::ARGUMENT => std::process::exit(smooth_platform::desktop::serve(arg(1))),
         // Another copy of us wants the pages of a PDF.
         smooth_platform::pdf::ARGUMENT => drop(smooth_platform::pdf::serve(arg(1))),
         "--quit" => {

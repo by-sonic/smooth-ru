@@ -159,14 +159,32 @@ pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
 }
 pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
     unsafe {
+        let s = wic()?.CreateStream()?;
+        s.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
+        write_png(&s.cast()?, p)
+    }
+}
+/// The same as it would be in a file.
+pub fn png(p: &Pixels) -> Result<Vec<u8>> {
+    unsafe {
+        let s = windows::Win32::UI::Shell::SHCreateMemStream(None).ok_or(Error::from(E_OUTOFMEMORY))?;
+        write_png(&s, p)?;
+        let mut n = 0;
+        s.Seek(0, STREAM_SEEK_END, Some(&mut n))?;
+        s.Seek(0, STREAM_SEEK_SET, None)?;
+        let mut out = vec![0u8; n as usize];
+        s.Read(out.as_mut_ptr() as _, n as u32, None).ok()?;
+        Ok(out)
+    }
+}
+fn write_png(s: &IStream, p: &Pixels) -> Result<()> {
+    unsafe {
         let f = wic()?;
         let bmp = f.CreateBitmapFromMemory(p.w, p.h, &GUID_WICPixelFormat32bppPBGRA, p.w * 4, &p.bgra)?;
         let c = f.CreateFormatConverter()?;
         c.Initialize(&bmp, &GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
-        let s = f.CreateStream()?;
-        s.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
         let e = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
-        e.Initialize(&s, WICBitmapEncoderNoCache)?;
+        e.Initialize(s, WICBitmapEncoderNoCache)?;
         let mut fr = None;
         e.CreateNewFrame(&mut fr, std::ptr::null_mut())?;
         let fr = fr.ok_or(Error::from(E_FAIL))?;

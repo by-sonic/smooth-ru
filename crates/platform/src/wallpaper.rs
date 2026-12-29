@@ -1,6 +1,7 @@
 //! The desktop picture: which it is, what it looks like, and changing it.
 use crate::image::{self, Pixels};
 use crate::util::take;
+use smooth_core::desk::Wall;
 use windows::core::*;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::*;
@@ -78,6 +79,67 @@ fn crop(i: &Pixels, w: u32, h: u32) -> Pixels {
     Pixels { w, h, bgra: out }
 }
 
+/// Everything about the wallpaper there is now, so that it can come back.
+pub fn remember() -> Wall {
+    let mut out = Wall::default();
+    let mut read = || -> Result<()> {
+        unsafe {
+            let d = desktop()?;
+            out.position = d.GetPosition().map_or(DWPOS_FILL.0, |p| p.0);
+            if d.GetStatus().is_ok_and(|s| s.contains(DSS_SLIDESHOW)) {
+                let all = d.GetSlideshow()?;
+                for i in 0..all.GetCount()? {
+                    out.show.push(all.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH).map(take)?);
+                }
+            }
+            out.path = d.GetWallpaper(PCWSTR::null()).map(take).unwrap_or_default();
+            if out.path.is_empty() {
+                for i in 0..d.GetMonitorDevicePathCount()? {
+                    let m = take(d.GetMonitorDevicePathAt(i)?);
+                    let p = d.GetWallpaper(&HSTRING::from(&m)).map(take).unwrap_or_default();
+                    if !p.is_empty() {
+                        out.each.push((m, p));
+                    }
+                }
+            }
+            Ok(())
+        }
+    };
+    let _ = read();
+    out
+}
+/// The way it was.
+pub fn give_back(w: &Wall) -> bool {
+    let show = || -> Result<()> {
+        unsafe {
+            let d = desktop()?;
+            let _ = d.SetPosition(DESKTOP_WALLPAPER_POSITION(w.position));
+            if !w.show.is_empty() {
+                let ids: Vec<_> = w.show.iter().map(|p| ILCreateFromPathW(&HSTRING::from(p)) as *const Common::ITEMIDLIST).filter(|p| !p.is_null()).collect();
+                let all = SHCreateShellItemArrayFromIDLists(&ids);
+                ids.iter().for_each(|p| ILFree(Some(*p)));
+                if d.SetSlideshow(&all?).is_ok() {
+                    return Ok(());
+                }
+            }
+            for (m, p) in &w.each {
+                let _ = d.SetWallpaper(&HSTRING::from(m), &HSTRING::from(p));
+            }
+            if w.each.is_empty() {
+                d.SetWallpaper(PCWSTR::null(), &HSTRING::from(&w.path))?;
+            }
+            Ok(())
+        }
+    };
+    show().is_ok()
+}
+/// The same picture on every screen, filling it.
+pub fn fill(path: &str) -> bool {
+    unsafe {
+        let _ = desktop().and_then(|d| d.SetPosition(DWPOS_FILL));
+    }
+    set(path)
+}
 pub fn set(path: &str) -> bool {
     unsafe { desktop().and_then(|d| d.SetWallpaper(PCWSTR::null(), &HSTRING::from(path))).is_ok() }
 }

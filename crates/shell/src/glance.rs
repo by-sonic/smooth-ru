@@ -9,6 +9,7 @@ use crate::views::topic;
 use smooth_compose::film::{self, Film};
 use smooth_compose::painter::Shared;
 use smooth_compose::Bitmap;
+use smooth_core::desk::Look;
 use smooth_core::Rect;
 use smooth_pack::Contents;
 use smooth_platform::image::{self, Pixels};
@@ -43,6 +44,11 @@ impl Glance {
     pub fn of(path: String, name: String, size: u64, shows: Shows) -> Glance {
         Glance { path, name, size, shows, window: 0 }
     }
+    pub fn set_look(&mut self, to: Option<Look>) {
+        if let Shows::Folder(_, _, look) = &mut self.shows {
+            *look = to;
+        }
+    }
 }
 pub enum Shows {
     Reading,
@@ -54,8 +60,8 @@ pub enum Shows {
     Shelf(Shelf),
     Film(Rc<Film>, (u32, u32)),
     Sound(Rc<Film>, Option<Rc<Bitmap>>, String),
-    /// Folders and files in it.
-    Folder(u64, u64),
+    /// Folders and files in it, and what it looks like, if it has got that from us.
+    Folder(u64, u64, Option<Look>),
     /// Nothing but what it is; a picture of it, if Windows has one.
     Other(Option<Rc<Bitmap>>),
 }
@@ -67,7 +73,7 @@ pub enum Found {
     Shelf(Contents),
     Film(MediaSource, (u32, u32)),
     Sound(MediaSource, Option<Pixels>, String),
-    Folder(u64, u64),
+    Folder(u64, u64, Option<Look>),
     Other(Option<Pixels>),
 }
 
@@ -81,7 +87,7 @@ fn find(path: &str) -> Found {
     if Path::new(path).is_dir() {
         let all: Vec<_> = std::fs::read_dir(path).into_iter().flatten().flatten().take(100_000).collect();
         let folders = all.iter().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).count() as u64;
-        return Found::Folder(folders, all.len() as u64 - folders);
+        return Found::Folder(folders, all.len() as u64 - folders, crate::desk::look_of(path));
     }
     match end.as_str() {
         "png" | "jpg" | "jpeg" | "jfif" | "webp" | "gif" | "bmp" | "tif" | "tiff" | "heic" | "heif" | "avif" | "jxl" | "dds" | "dng" | "cr2" | "cr3" | "nef" | "arw" => {
@@ -212,7 +218,7 @@ impl App {
             Found::Shelf(c) => Shows::Shelf(Shelf::new(c)),
             Found::Film(f, s) => film(self, &f).map_or(Shows::Other(None), |f| Shows::Film(f, s)),
             Found::Sound(f, p, title) => film(self, &f).map_or(Shows::Other(None), |f| Shows::Sound(f, p.map(picture), title)),
-            Found::Folder(a, b) => Shows::Folder(a, b),
+            Found::Folder(a, b, l) => Shows::Folder(a, b, l),
             Found::Other(p) => Shows::Other(p.map(picture)),
         };
         self.show_glance(Glance { name: path.rsplit('\\').next().unwrap_or(&path).into(), path, size, shows, window: self.glance_window });
@@ -308,7 +314,7 @@ mod tests {
         let me = file!().replace("crates\\shell\\", "").replace("crates/shell/", "");
         let at = Path::new(env!("CARGO_MANIFEST_DIR"));
         assert!(matches!(find(&at.join(me).to_string_lossy()), Found::Text(s, false) if s.starts_with("//! A look")));
-        assert!(matches!(find(&at.join("src").to_string_lossy()), Found::Folder(1, n) if n > 10));
+        assert!(matches!(find(&at.join("src").to_string_lossy()), Found::Folder(1, n, None) if n > 10));
         assert!(matches!(find(&at.join("res/smooth.ico").to_string_lossy()), Found::Picture(..)));
         let rar = at.join("../pack/samples/plain.rar");
         assert!(matches!(find(&rar.to_string_lossy()), Found::Shelf(c) if !c.entries.is_empty()));

@@ -173,6 +173,10 @@ pub fn icon(h: isize) -> Option<Pixels> {
     own.or_else(|| [GCLP_HICON, GCLP_HICONSM].into_iter().find_map(|i| read(of_class(i)))).map(image::trim)
 }
 
+/// Whether the user is at the icons of the desktop.
+pub fn desktop_in_front() -> bool {
+    matches!(class(hwnd(foreground())).as_str(), "Progman" | "WorkerW")
+}
 pub fn foreground() -> isize {
     unsafe { id(GetForegroundWindow()) }
 }

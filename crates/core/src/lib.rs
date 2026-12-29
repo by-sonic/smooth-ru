@@ -6,6 +6,7 @@ pub mod calc;
 pub mod codes;
 pub mod config;
 pub mod date;
+pub mod desk;
 pub mod dmg;
 pub mod edit;
 pub mod feeds;

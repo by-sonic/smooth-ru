@@ -86,6 +86,20 @@ pub enum Msg {
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    /// What has come of changing the icons of the desktop.
+    Desk(crate::desk::Report),
+    /// Something came to the desktop or left it.
+    DeskChanged,
+    /// The icons are where they should be.
+    Settled,
+    /// With these screens they are here.
+    Places(String, smooth_core::desk::Grid),
+    /// Somebody has hung up another wallpaper.
+    PaperGone,
+    /// A picture to use as wallpaper was picked.
+    OwnPaper(String),
+    /// Something did not work: what, and why.
+    Trouble(String, String),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),

@@ -51,6 +51,10 @@ choice!(
 );
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
+choice!(
+    /// Which of its two halves a wallpaper of ours shows. `Auto`: the light one by day.
+    Shade { Auto, Light, Dark }
+);
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
@@ -135,6 +139,7 @@ pub struct Config {
     pub general: General,
     pub look: Look,
     pub bar: Bar,
+    pub desktop: Desktop,
     pub home: Home,
     pub weather: WeatherCfg,
     pub search: SearchCfg,
@@ -186,6 +191,28 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub album_colour: bool,
+}
+
+/// The desktop itself, which belongs to Explorer. See `desk.rs` in the shell.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Desktop {
+    /// Shortcuts on tiles of one shape.
+    pub tiles: bool,
+    /// Folders of glass.
+    pub folders: bool,
+    /// The size of the icons in pixels; 0 leaves them alone.
+    pub icon: i32,
+    /// Icons go back to their places when Windows has moved them.
+    pub places: bool,
+    /// One of the wallpapers in `core/art.rs`, or nothing.
+    pub paper: String,
+    pub shade: Shade,
+}
+impl Default for Desktop {
+    fn default() -> Self {
+        Self { tiles: false, folders: false, icon: 0, places: true, paper: String::new(), shade: Shade::Auto }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -449,6 +476,7 @@ impl Config {
             general: section(&t, "general"),
             look: section(&t, "look"),
             bar: section(&t, "bar"),
+            desktop: section(&t, "desktop"),
             home: section(&t, "home"),
             weather: section(&t, "weather"),
             search: section(&t, "search"),
@@ -481,6 +509,13 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        // Windows takes any size, also one nobody could find again.
+        if self.desktop.icon != 0 {
+            self.desktop.icon = self.desktop.icon.clamp(24, 256);
+        }
+        if crate::art::Paper::find(&self.desktop.paper).is_none() {
+            self.desktop.paper.clear();
+        }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
@@ -509,6 +544,14 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn the_desktop_is_left_alone_until_somebody_asks() {
+        let d = Config::parse("").desktop;
+        assert!(!d.tiles && !d.folders && d.icon == 0 && d.paper.is_empty() && d.places);
+        let d = Config::parse("[desktop]\ntiles = true\nicon = 9000\npaper = \"none\"\nshade = \"dark\"").desktop;
+        assert_eq!(d, Desktop { tiles: true, icon: 256, shade: Shade::Dark, ..Desktop::default() });
     }
 
     #[test]
