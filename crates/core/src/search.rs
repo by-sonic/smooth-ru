@@ -385,7 +385,9 @@ mod tests {
     fn even_the_first_letter_can_be_wrong() {
         let apps = ["Telegram", "Google Chrome", "Discord", "Steam", "Mouse", "Блокнот"];
         // A wrong one, two the wrong way round, one too many, one left out.
-        for (typed, name) in [("nelegram", "Telegram"), ("etlegram", "Telegram"), ("ttelegram", "Telegram"), ("elegram", "Telegram"), ("xhrome", "Google Chrome"), ("dteam", "Steam"), ("влокнот", "Блокнот")] {
+        for (typed, name) in
+            [("nelegram", "Telegram"), ("etlegram", "Telegram"), ("ttelegram", "Telegram"), ("elegram", "Telegram"), ("xhrome", "Google Chrome"), ("dteam", "Steam"), ("влокнот", "Блокнот")]
+        {
             assert_eq!(best(typed, &apps), Some(name), "{typed}");
         }
         // It takes more letters to be sure, nothing else may be wrong, and it comes after a slip further on.

@@ -1026,6 +1026,10 @@ pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
     }
 }
 
+/// The title that belongs to the icon with this key.
+pub fn title_of(icon: &str) -> String {
+    format!("title:{icon}")
+}
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (c, edge) = (f.c, edge(st));
     let icon = st.cfg.bar.icon_size;
@@ -1061,7 +1065,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 ui.p.fill(line, 0.5, c.track);
             }
             if title > 0.0 {
-                ui.text(&name, rect(r.right() - 2.0, r.y, title - 6.0, r.h), 12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+                // Not painted on the island: it has to travel with the icon when a window closes.
+                let style = Ui::style(12.5, if on { 600 } else { 400 }, if on { c.text } else { c.dim }, Align::Left);
+                ui.out.sprites.push(Sprite { key: title_of(&key), r: rect(r.right() - 2.0, r.y, title - 6.0, r.h), draw: Drawn::Words(name.clone(), style), badge: None, magnify: false });
             }
             let alert = st.alert(t);
             let open = if t.windows.is_empty() || key != t.id { String::new() } else { comma().to_string() + &plural(t.windows.len() as u64, "window", "windows") };
@@ -1472,22 +1478,9 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         }
         Pill::Volume => {
             f.gap(16.0);
-            let v = match &st.louder {
-                Some((id, v)) => {
-                    f.add(18.0, |ui, r| ui.picture(&IconRef::App(id.clone()), r.center(18.0, 18.0)));
-                    *v
-                }
-                None => {
-                    f.icon(volume_glyph(st), 16.0, c.text);
-                    if st.sound.muted {
-                        0.0
-                    } else {
-                        st.sound.volume
-                    }
-                }
-            };
+            f.icon(volume_glyph(st), 16.0, c.text);
             f.gap(12.0);
-            level(f, v, wide);
+            level(f, if st.sound.muted { 0.0 } else { st.sound.volume }, wide);
         }
         Pill::Light => {
             let Some((v, _)) = st.light else { return };
@@ -1638,7 +1631,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             let Some(t) = &st.toast else { return };
             f.add(PILL_H, |ui, r| super::note::face(ui, t, r));
         }
-        Pill::Volume => level(f, volume_glyph(st), st.louder.as_ref().map_or(if st.sound.muted { 0.0 } else { st.sound.volume }, |l| l.1)),
+        Pill::Volume => level(f, volume_glyph(st), if st.sound.muted { 0.0 } else { st.sound.volume }),
         Pill::Light => level(f, g::SUN, st.light.map_or(0.0, |l| l.0)),
         Pill::Keyboard => {
             let l = st.keyboard.layout().map_or("", |l| &l.short);
@@ -1695,6 +1688,33 @@ fn level(f: &mut Flow, v: f32, wide: f32) {
     f.gap(12.0);
     f.sized(&percent(v), "100%", 13.0, 600, c.text);
     f.gap(16.0);
+}
+
+/// How loud an app is now, right above its icon. In the pill it would move the icons away under the pointer.
+const LOUD: (f32, f32) = (184.0, 36.0);
+fn silent() -> &'static str {
+    crate::said("Plays no sound", "Не воспроизводит звук")
+}
+pub fn loud_size(st: &State, sh: &Shared) -> (f32, f32) {
+    match st.louder {
+        None => (sh.measure(silent(), 12.5, 400, None).0.ceil() + 32.0, LOUD.1),
+        Some(_) => LOUD,
+    }
+}
+pub fn loud_words(st: &State) -> String {
+    st.louder.map_or(silent().into(), |v| format!("{} {}", tr("Volume"), percent(v)))
+}
+pub fn app_level(ui: &mut Ui) {
+    let (c, mut a) = (ui.c, ui.p.area().inset(14.0, 0.0));
+    let Some(v) = ui.st.louder else { return ui.center(silent(), a.inset(-8.0, 0.0), 12.5, 400, c.text) };
+    ui.p.icon(loud(v), a.cut_left(16.0), 15.0, c.text);
+    ui.right(&percent(v), a.cut_right(ui.p.measure(&percent(1.0), 13.0, 600).ceil()), 13.0, 600, c.text);
+    let b = a.inset(11.0, 0.0);
+    let b = rect(b.x, b.cy() - 3.0, b.w, 6.0);
+    ui.p.fill(b, 3.0, c.track);
+    // It glides from step to step.
+    let w = if v > 0.0 { (b.w * v).max(6.0) } else { 0.0 };
+    ui.out.sprites.push(Sprite { key: "level".into(), r: rect(b.x, b.y, w, b.h), draw: Drawn::Dot(c.accent), badge: None, magnify: false });
 }
 
 /// `482913` → `482 913`.

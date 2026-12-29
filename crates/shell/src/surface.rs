@@ -793,10 +793,16 @@ impl Page {
                 }
                 _ => {
                     let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
+                    let words = matches!(s.draw, Drawn::Words(..));
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                         holder.Children()?.InsertAtTop(&l.visual)?;
-                        kids.InsertAtTop(&holder)?;
+                        // An icon that grows lies over the title next to it.
+                        if words {
+                            kids.InsertAtBottom(&holder)?;
+                        } else {
+                            kids.InsertAtTop(&holder)?;
+                        }
                         live.pic = Some((holder, l));
                     }
                     let (holder, l) = live.pic.as_ref().unwrap();
@@ -804,6 +810,7 @@ impl Page {
                         // Twice the pixels where the picture may grow.
                         let more = if s.magnify { 2.0 } else { 1.0 };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
+                            p.mirror(words && cx.st.rtl);
                             let a = p.area();
                             draw_sprite(p, &cx.st.pal, &s.draw, a)
                         })?;
@@ -823,12 +830,15 @@ impl Page {
                             cx.lens.attach(&holder.cast()?, 92.0 * k, cx.st.cfg.bar.grows(), edge.upright())?;
                         }
                     }
-                    if self.held.as_deref() != Some(&s.key) {
+                    if !self.held.as_deref().is_some_and(|h| h == s.key || views::bar::title_of(h) == s.key) {
                         glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
                     }
                     if fresh && !first {
                         fade(holder, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
-                        scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        // A picture pops up. Words that do cannot be read.
+                        if !words {
+                            scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        }
                     }
                 }
             }
@@ -839,8 +849,10 @@ impl Page {
         let out = cx.motion.popover();
         for (_, l) in old {
             let v: Visual = match (&l.pic, &l.dot) {
-                (Some((holder, l)), _) => {
-                    zoom(&l.visual, None, 0.4, out)?;
+                (Some((holder, pic)), _) => {
+                    if !matches!(l.sprite.draw, Drawn::Words(..)) {
+                        zoom(&pic.visual, None, 0.4, out)?;
+                    }
                     holder.cast()?
                 }
                 (_, Some(d)) => d.visual.cast()?,
@@ -870,6 +882,10 @@ impl Page {
         if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
             let r = edge.slide(s.r, at - edge.turn((s.r.w, s.r.h)).0 / 2.0);
             glide(&l.0, (r.x * k).round(), (r.y * k).round(), None)?;
+            // Its title comes along.
+            if let Some((t, words)) = self.sprites.get(&views::bar::title_of(key)).and_then(|t| Some((&t.pic.as_ref()?.0, t.sprite.r))) {
+                glide(t, ((words.x + r.x - s.r.x) * k).round(), (words.y * k).round(), None)?;
+            }
         }
         Ok(())
     }

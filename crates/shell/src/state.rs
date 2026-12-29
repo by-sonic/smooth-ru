@@ -57,6 +57,8 @@ pub enum What {
     Carried(isize),
     Menu(Menu),
     Tip(String),
+    /// How loud an app is, while the wheel turns over its icon.
+    Loud(String),
     /// A notification on a card in a corner of the screen.
     Note,
     Settings(Page),
@@ -868,7 +870,7 @@ pub struct State {
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     /// The app whose volume the pill shows, and how loud it is, if it is not that of everything.
-    pub louder: Option<(String, f32)>,
+    pub louder: Option<f32>,
     /// A new song, or one that was stopped or went on, is shown until then.
     pub song_until: Option<Instant>,
     /// Until then the pill of an upright bar lies down for what has begun, see `pill_news`.

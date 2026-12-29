@@ -86,6 +86,8 @@ pub enum Tick {
     /// The pointer has rested on the preview of a window.
     Peek,
     Tip,
+    /// The wheel over an app has come to rest.
+    Loud,
     /// The pointer has rested on the music in the pill.
     Keys,
     /// The next line of the song.
@@ -343,6 +345,8 @@ pub struct App {
     pub steps: smooth_core::wheel::Steps,
     /// The window the wheel went to last, and when.
     pub flipped: Option<(isize, Instant)>,
+    /// The program whose volume the wheel is turning, the app it is, and where its icon stands.
+    pub turning: Option<(String, String, isize, Rect)>,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -565,6 +569,7 @@ impl App {
             turned: 0,
             steps: Default::default(),
             flipped: None,
+            turning: None,
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -1097,6 +1102,11 @@ impl App {
             Tick::Cover => taskbar::cover_again(),
             Tick::Bars => self.look_for_explorer(),
             Tick::Tip => self.show_tip(),
+            Tick::Loud => {
+                if self.shown.tip.take_if(|p| matches!(p.what, What::Loud(_))).is_some() {
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Tick::Peek => self.peek_now(),
             Tick::Line => self.dirty |= topic::MEDIA,
             Tick::Lyrics => self.ask_lyrics(),
@@ -1722,7 +1732,7 @@ impl App {
                 }
             }
             Msg::Sound(mut s) => {
-                let louder = s.stepped.take().and_then(|(exe, v)| Some((st.owner.get(&st.wins.iter().find(|w| w.exe == exe)?.hwnd)?.clone(), v)));
+                let stepped = s.stepped.take();
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
                 if !mine && st.sound != s {
@@ -1740,9 +1750,8 @@ impl App {
                         self.instead_of_bubble();
                     }
                 }
-                if louder.is_some() {
-                    self.volume_shown();
-                    self.st.louder = louder;
+                if let Some((exe, v)) = stepped {
+                    self.app_volume_shown(&exe, v);
                 }
             }
             // One connection is reported many times.

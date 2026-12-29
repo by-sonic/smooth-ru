@@ -1136,7 +1136,8 @@ impl App {
             Some(Act::Tray(_)) => return,
             Some(act) if act.app().is_some() && self.st.cfg.bar.wheel != Wheel::Nothing => {
                 let (id, monitor) = (act.app().cloned().unwrap_or_default(), self.screens[n].m.id);
-                return self.wheel_over(id, monitor, turn.delta);
+                let from = place.and_then(|p| self.screens[n].spot(slot, p)).map(|s| s.1).unwrap_or_default();
+                return self.wheel_over(id, monitor, from, turn.delta);
             }
             _ => {}
         }
@@ -1190,7 +1191,7 @@ impl App {
         }
     }
     /// The wheel over an app of the bar.
-    fn wheel_over(&mut self, id: String, monitor: isize, delta: i32) {
+    fn wheel_over(&mut self, id: String, monitor: isize, from: Rect, delta: i32) {
         let notch = if self.st.cfg.bar.wheel == Wheel::Windows { 120 } else { 60 };
         self.turned += delta;
         let steps = self.turned / notch;
@@ -1202,6 +1203,7 @@ impl App {
         if self.st.cfg.bar.wheel == Wheel::Volume {
             if let Some(w) = self.st.wins.iter().find(|w| w.hwnd == all[0]) {
                 let _ = self.to.audio.send(audio::Cmd::SessionStep(w.exe.clone(), steps));
+                self.turning = Some((w.exe.clone(), id, monitor, from));
             }
             return;
         }
@@ -1253,8 +1255,24 @@ impl App {
     pub fn volume_shown(&mut self) {
         self.st.hush();
         self.st.volume_until = Some(Instant::now() + LEVEL);
-        self.st.louder = None;
         self.dirty |= topic::SOUND | topic::PILL;
+    }
+    /// How loud an app is now, above its icon, as long as the pointer is still there. `None`: it plays nothing.
+    pub fn app_volume_shown(&mut self, exe: &str, v: Option<f32>) {
+        let Some((_, id, monitor, from)) = self.turning.clone().filter(|t| t.0 == exe) else { return };
+        let on = self.hover.and_then(|(win, slot, place)| self.screens[self.index(win)?].spot(slot, place?)).and_then(|(s, _)| s.act.app().cloned());
+        if on.as_ref() != Some(&id) {
+            return;
+        }
+        // The pictures of its windows would be in the way, and should not come up either.
+        if self.soft {
+            self.close(false);
+        }
+        self.cancel(Tick::Tip);
+        self.st.louder = v;
+        self.shown.tip = Some(Panel { what: What::Loud(id), monitor, from });
+        self.dirty |= topic::SOUND | topic::VIEW;
+        self.later(Tick::Loud, LEVEL.as_millis() as u64);
     }
     pub fn brightness_shown(&mut self, percent: u8) {
         self.st.hush();

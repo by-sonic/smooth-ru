@@ -207,6 +207,8 @@ pub enum Drawn {
     Mark,
     /// The same as four plain squares.
     Squares,
+    /// What a window is called, next to its icon.
+    Words(String, TextStyle),
 }
 impl Drawn {
     /// Whether it is the sign of Start, which turns while that is open.
@@ -221,6 +223,7 @@ impl PartialEq for Drawn {
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) | (Drawn::Squares, Drawn::Squares) => true,
+            (Drawn::Words(a, x), Drawn::Words(b, y)) => a == b && x == y,
             _ => false,
         }
     }
@@ -604,6 +607,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Words(t, style) => p.text(t, r, *style),
         // Four drops around a point, or four squares; the same in every language.
         Drawn::Mark | Drawn::Squares => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

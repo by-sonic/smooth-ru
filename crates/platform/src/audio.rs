@@ -38,7 +38,7 @@ pub struct Sound {
     pub devices: Vec<Device>,
     pub sessions: Vec<Session>,
     /// The program that `SessionStep` was just for, and how loud it is now.
-    pub stepped: Option<(String, f32)>,
+    pub stepped: Option<(String, Option<f32>)>,
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
@@ -343,12 +343,14 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                         }
                     }
                     Cmd::SessionStep(exe, n) => {
+                        // Whoever turns the wheel should also hear that there is nothing to turn.
+                        stepped = Some((exe.clone(), None));
                         for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
                             let x = ((s.GetMasterVolume().unwrap_or(1.0) * 100.0).round() + *n as f32) / 100.0;
                             let x = x.clamp(0.0, 1.0);
                             let _ = s.SetMasterVolume(x, std::ptr::null());
                             let _ = s.SetMute(x <= 0.001, std::ptr::null());
-                            stepped = Some((exe.clone(), x));
+                            stepped = Some((exe.clone(), Some(x)));
                         }
                     }
                     Cmd::SessionMute(exe, m) => {
