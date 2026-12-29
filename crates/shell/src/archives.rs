@@ -292,7 +292,7 @@ impl App {
         });
     }
     /// Look at one file without unpacking the rest.
-    pub fn peek(&mut self, entry: usize) {
+    pub fn peek_into(&mut self, entry: usize) {
         let Some(a) = &self.st.archive else { return };
         let (at, password, link) = (a.at.clone(), a.password.clone(), self.link.clone());
         let (id, job) = self.work(&at, Some(Then::Peek(entry)));
@@ -329,7 +329,7 @@ impl App {
         match then {
             Then::Look => look(&self.link, at, Some(p)),
             Then::Unpack(wanted, to) => self.unpack(at, wanted, Some(p), to),
-            Then::Peek(i) => self.peek(i),
+            Then::Peek(i) => self.peek_into(i),
         }
     }
 

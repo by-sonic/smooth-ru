@@ -97,7 +97,7 @@ pub fn body(ui: &mut Ui) {
     for x in &s.rows {
         let row = a.cut_top(ROW);
         let act = match x.entry {
-            Some(i) => Act::Peek(i),
+            Some(i) => Act::PeekInto(i),
             None => Act::ArchiveFolder(x.path.clone()),
         };
         ui.spot(row.inset(0.0, 1.0), &x.name, 10.0, act).detail = bytes(x.size);

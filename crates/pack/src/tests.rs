@@ -301,3 +301,21 @@ fn not_an_archive() {
     // It never writes over what is there.
     assert!(pack(&[r.path("x")], &r.path("x.zip"), Format::Zip, Effort::Usual, None, &Job::default()).is_err());
 }
+
+/// Whoever reads a broken file may panic, also on a thread of its own. It is still only a broken file.
+#[test]
+fn a_panic_is_a_damaged_archive() {
+    let quiet = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let here: Result<()> = safely(|| panic!("index {} out of range", 7));
+    let there: Result<()> = safely(|| {
+        std::thread::scope(|s| {
+            s.spawn(|| panic!("in the back"));
+        });
+        Ok(())
+    });
+    std::panic::set_hook(quiet);
+    assert!(matches!(here, Err(Wrong::Damaged(why)) if why == "index 7 out of range"));
+    assert!(matches!(there, Err(Wrong::Damaged(_))));
+    assert!(safely(|| Ok(5)).is_ok_and(|n| n == 5));
+}

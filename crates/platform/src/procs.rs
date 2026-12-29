@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Wdk::System::SystemInformation::*;
 use windows::Win32::Foundation::*;
-use windows::Win32::System::Performance::*;
 use windows::Win32::System::Threading::*;
 
 /// The beginning of what `NtQuerySystemInformation` writes about each process, in 64-bit Windows since 7.
@@ -105,7 +104,7 @@ impl Watch {
                     pid,
                     parent: r.parent as u32,
                     born,
-                    cpu: crate::stats::process_cpu(was.map(|w| (w.0, w.1)), born, used, dt),
+                    cpu: process_cpu(was.map(|w| (w.0, w.1)), born, used, dt),
                     memory: r.own_memory.max(0) as u64,
                     io: same.filter(|_| secs > 0.0).map_or(0.0, |w| moved.saturating_sub(w.2) as f64 / secs),
                     needed: needed(&name, pid, known, &windows),
@@ -145,6 +144,14 @@ impl Watch {
     }
 }
 
+/// Which part of all processors a process has used since the last look.
+fn process_cpu(old: Option<(u64, u64)>, born: u64, used: u64, dt: u64) -> f32 {
+    match old {
+        // A number used again belongs to another process, which has not done what the one before did.
+        Some((b, u)) if b == born && dt > 0 => used.saturating_sub(u) as f32 / dt as f32,
+        _ => 0.0,
+    }
+}
 fn path(pid: u32) -> Option<String> {
     let mut b = [0u16; 1024];
     let mut n = b.len() as u32;
@@ -337,72 +344,10 @@ fn stop(name: &str) -> bool {
     }
 }
 
-/// How busy the graphics card is. Windows counts it per process and part of the card.
-pub struct Gpu {
-    query: PDH_HQUERY,
-    counter: PDH_HCOUNTER,
-    room: Vec<u64>,
-}
-impl Gpu {
-    pub fn new() -> Option<Gpu> {
-        let mut g = Gpu { query: Default::default(), counter: Default::default(), room: vec![] };
-        unsafe {
-            if PdhOpenQueryW(None, 0, &mut g.query) != 0 {
-                return None;
-            }
-            // Dropping it closes the query.
-            if PdhAddEnglishCounterW(g.query, w!(r"\GPU Engine(*)\Utilization Percentage"), 0, &mut g.counter) != 0 {
-                return None;
-            }
-            PdhCollectQueryData(g.query);
-        }
-        Some(g)
-    }
-    /// 0–1, or nothing before there are two readings to compare.
-    pub fn busy(&mut self) -> Option<f32> {
-        unsafe {
-            if PdhCollectQueryData(self.query) != 0 {
-                return None;
-            }
-            let (mut size, mut n) = (0, 0);
-            PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut n, None);
-            self.room.resize(size as usize / 8 + 1, 0);
-            let list = self.room.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
-            if size == 0 || PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut n, Some(list)) != 0 {
-                return None;
-            }
-            let all = std::slice::from_raw_parts(list, n as usize).iter();
-            Some(busiest(all.filter(|i| i.FmtValue.CStatus == 0).map(|i| (i.szName.to_string().unwrap_or_default(), i.FmtValue.Anonymous.doubleValue))))
-        }
-    }
-}
-impl Drop for Gpu {
-    fn drop(&mut self) {
-        unsafe {
-            PdhCloseQuery(self.query);
-        }
-    }
-}
-/// The load of the busiest part, as Task Manager has it. Names are like `pid_812_luid_0x0_0xD1F3_phys_0_eng_3_engtype_3D`.
-fn busiest(all: impl Iterator<Item = (String, f64)>) -> f32 {
-    let mut parts: HashMap<String, f64> = HashMap::new();
-    for (name, v) in all {
-        let part = name.find("luid").map_or("", |i| &name[i..]);
-        *parts.entry(part.to_string()).or_default() += v;
-    }
-    (parts.into_values().fold(0.0, f64::max) / 100.0).clamp(0.0, 1.0) as f32
-}
-
-/// The names of the processor and the graphics card.
-pub fn hardware() -> (String, String) {
-    use windows::Win32::Graphics::Dxgi::*;
-    let cpu = crate::util::reg_text(windows::Win32::System::Registry::HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString").unwrap_or_default();
-    let gpu = unsafe {
-        // The first one is where the main screen is.
-        let first = || -> Result<String> { Ok(text(&CreateDXGIFactory1::<IDXGIFactory1>()?.EnumAdapters1(0)?.GetDesc1()?.Description)) };
-        first().unwrap_or_default()
-    };
-    (cpu.split_whitespace().collect::<Vec<_>>().join(" "), gpu)
+/// What the processor is called.
+pub fn processor() -> String {
+    let name = crate::util::reg_text(windows::Win32::System::Registry::HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString").unwrap_or_default();
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -459,6 +404,12 @@ mod tests {
         assert_eq!(child.wait().unwrap().code(), Some(1));
     }
     #[test]
+    fn a_number_used_again_has_done_nothing_yet() {
+        assert_eq!(process_cpu(None, 10, 50, 100), 0.0);
+        assert_eq!(process_cpu(Some((10, 20)), 10, 45, 100), 0.25);
+        assert_eq!(process_cpu(Some((10, 20)), 99, 45, 100), 0.0);
+    }
+    #[test]
     fn services_are_known_by_their_process() {
         let all = services();
         let l = Watch::default().look();
@@ -485,13 +436,5 @@ mod tests {
         assert!(alive(closed.pid, closed.born) && !alive(one.id(), born(one.id())));
         two.kill().unwrap();
         two.wait().unwrap();
-    }
-    #[test]
-    fn the_busiest_part_of_the_card() {
-        let v = |n: &str, x| (n.to_string(), x);
-        let all = [v("pid_1_luid_0x0_0xA_phys_0_eng_0_engtype_3D", 20.0), v("pid_2_luid_0x0_0xA_phys_0_eng_0_engtype_3D", 15.0), v("pid_1_luid_0x0_0xA_phys_0_eng_5_engtype_VideoDecode", 30.0)];
-        assert_eq!(busiest(all.into_iter()), 0.35);
-        assert_eq!(busiest([v("pid_1_luid_a", 130.0)].into_iter()), 1.0);
-        assert_eq!(busiest(std::iter::empty()), 0.0);
     }
 }

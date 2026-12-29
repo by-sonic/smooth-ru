@@ -8,7 +8,7 @@ import urllib.request
 
 REPO = "https://github.com/by-sonic/smooth-ru"
 PICTURE = "https://raw.githubusercontent.com/by-sonic/smooth-ru/main/docs/images/dark.jpg"
-SIGNS = {"Новое": "✨", "Лучше": "💫", "Исправлено": "🔧"}
+SIGNS = {"Коротко": "⭐", "Новое": "✨", "Лучше": "💫", "Исправлено": "🔧"}
 # More than this many points of one kind are a wall of text; the rest is behind a button.
 MOST = 8
 
@@ -44,8 +44,14 @@ def message(tag, notes):
         text(f"# 🎉 Smooth RU {version}\nУже пользуетесь? Капсула сама предложит новую версию."),
     ]
     room = 3300
-    for heading, points in sections(notes):
-        some = points[:MOST]
+    all = sections(notes)
+    # A long list begins with the main things. Then those are enough here, and the rest is only counted.
+    short = [i for i, (heading, _) in enumerate(all) if heading == "Коротко"]
+    if short:
+        rest = [f"«{heading}»: {len(points)}" for heading, points in all[short[0] + 1:] if heading]
+        all = all[:short[0] + 1] + [["", ["-# По кнопке ещё: " + ", ".join(rest) + "."]]] * bool(rest)
+    for heading, points in all:
+        some = points if heading == "Коротко" else points[:MOST]
         body = "\n".join(some)
         if heading:
             body = f"### {SIGNS.get(heading, '•')} {heading}\n{body}"

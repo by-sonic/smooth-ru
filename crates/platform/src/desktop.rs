@@ -253,7 +253,7 @@ pub fn picture(path: &Path, kind: Kind) -> Option<Pixels> {
         extract(file, index)
     };
     let own = icon(path, kind).and_then(|(f, i)| from(&whole(&f), i));
-    let own = own.or_else(|| crate::apps::icon(&path.to_string_lossy(), 256));
+    let own = own.or_else(|| crate::apps::icon(&path.to_string_lossy(), 256, false));
     // Better the icon of the program itself than a tiny one that was chosen for it.
     if kind == Kind::Link && own.as_ref().is_none_or(|p| p.w < 64) {
         let better = crate::apps::link_target(&path.to_string_lossy()).filter(|t| t.to_lowercase().ends_with(".exe") && crate::apps::has_icon(t) && !generic(t)).and_then(|t| extract(&t, 0));

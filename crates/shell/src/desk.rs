@@ -223,7 +223,7 @@ fn tile(path: &Path, kind: Kind, apps: &[(String, String)]) -> Option<Art> {
     // A tiny picture would be a blur on a large tile. The app of the same name has a better one.
     let better = own.as_ref().is_none_or(|p| p.w < 64).then(|| {
         let name = stem(path).to_lowercase();
-        apps.iter().find(|a| a.0.to_lowercase() == name).and_then(|a| smooth_platform::apps::icon(&a.1, 256)).filter(|p| p.w >= 64)
+        apps.iter().find(|a| a.0.to_lowercase() == name).and_then(|a| smooth_platform::apps::icon(&a.1, 256, false)).filter(|p| p.w >= 64)
     });
     art::tile(&better.flatten().or(own)?.into())
 }
@@ -484,7 +484,7 @@ impl App {
             DeskAct::OwnPaper => {
                 let link = self.link.clone();
                 thread("pick", move || {
-                    if let Some(p) = crate::pick::file() {
+                    if let Some(p) = crate::pick::picture() {
                         link.send(Msg::OwnPaper(p));
                     }
                 });

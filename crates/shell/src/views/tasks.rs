@@ -101,7 +101,7 @@ fn footer(ui: &mut Ui, mut r: Rect, p: Tasks) {
     let (st, c) = (ui.st, ui.c);
     let label = said("Task Manager of Windows", "Диспетчер Windows");
     let w = ui.p.measure(label, 13.0, 600) + 32.0;
-    ui.button(r.cut_right(w).inset(0.0, 2.0), None, label, Kind::Normal, Act::Url("taskmgr.exe".into()));
+    ui.button(r.cut_right(w).inset(0.0, 2.0), None, label, Kind::Normal, Act::Url(smooth_platform::util::system("taskmgr.exe")));
     let n = |v: u32| v.to_string();
     let s = match p {
         Tasks::Running | Tasks::Load if st.counts.0 == 0 => String::new(),
@@ -132,7 +132,7 @@ fn columns(ui: &mut Ui, mut r: Rect) {
     let moved: f64 = st.procs.iter().map(|g| g.io).sum();
     let memory = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
     for (by, label, value) in [
-        (By::Io, said("Read, write", "Чтение, запись"), speed(moved)),
+        (By::Io, said("Read, write", "Чтение, запись"), rate(moved)),
         (By::Memory, tr("Memory"), percent(memory)),
         (By::Cpu, tr("Processor"), percent(s.cpu)),
         (By::Name, said("Program", "Программа"), String::new()),
@@ -161,7 +161,7 @@ fn columns(ui: &mut Ui, mut r: Rect) {
 }
 
 fn open(st: &State, g: &Group) -> bool {
-    g.all.len() > 1 && st.opened.contains(&g.exe)
+    g.all.len() > 1 && st.spread.contains(&g.exe)
 }
 /// A number, on a field that is the stronger the more it is.
 fn cell(ui: &mut Ui, r: Rect, s: &str, load: f32, strong: bool) {
@@ -176,7 +176,7 @@ fn numbers(ui: &mut Ui, r: &mut Rect, cpu: f32, memory: u64, io: f64, strong: bo
     let total = ui.st.stats.mem_total.max(1) as f32;
     // Below that it is only the clock of a program ticking.
     let quiet = io < 1024.0;
-    cell(ui, r.cut_right(CELL), &if quiet { "–".into() } else { speed(io) }, if quiet { 0.0 } else { (io / 200e6) as f32 }, strong && !quiet);
+    cell(ui, r.cut_right(CELL), &if quiet { "–".into() } else { rate(io) }, if quiet { 0.0 } else { (io / 200e6) as f32 }, strong && !quiet);
     cell(ui, r.cut_right(CELL), &bytes(memory), memory as f32 / total * 2.0, strong);
     cell(ui, r.cut_right(CELL), &super::widgets::share(cpu), cpu, strong);
 }
@@ -204,7 +204,7 @@ fn running(ui: &mut Ui) {
         let n = name(st, &g.exe);
         // The places have to be there out of sight too, but nobody sees them painted.
         let s = ui.spot(row.inset(0.0, 1.0), &n, 10.0, if many { Act::TaskOpen(g.exe.clone()) } else { Act::None });
-        s.alt = Act::Open(What::Menu(Menu::Program(g.exe.clone())));
+        s.alt = Act::Open(What::Menu(Menu::Task(g.exe.clone())));
         s.detail = format!("{} {}, {} {}", tr("Processor"), super::widgets::share(g.cpu), tr("Memory"), bytes(g.memory));
         let mut r = row;
         let end = r.cut_right(END);
@@ -303,11 +303,12 @@ fn load(ui: &mut Ui) {
         ui.p.chart(so_far(plot, h.len()), &h.iter().copied().collect::<Vec<_>>(), 2.0, c.accent, true);
     };
     let memory = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
-    let (cpu, gpu) = (&st.hardware.0, &st.hardware.1);
-    one(ui, rows.next().unwrap(), tr("Processor"), &percent(s.cpu), cpu, &st.cpu);
+    one(ui, rows.next().unwrap(), tr("Processor"), &percent(s.cpu), &st.processor, &st.cpu);
     one(ui, rows.next().unwrap(), tr("Memory"), &percent(memory), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)), &st.memory);
-    let card = st.gpu.map_or("–".to_string(), percent);
-    one(ui, rows.next().unwrap(), said("Graphics card", "Видеокарта"), &card, gpu, &st.card);
+    // Of several cards the one that stands for all, the same as on the bar.
+    let card = s.gpus.first();
+    let (load, name) = card.map_or(("–".into(), ""), |g| (percent(g.load), g.name.as_str()));
+    one(ui, rows.next().unwrap(), tr("Graphics card"), &load, name, st.gpu.of(card.map_or(0, |g| g.id)));
     let busiest = s.disks.iter().max_by(|a, b| a.busy.total_cmp(&b.busy));
     let sub = busiest.map_or(String::new(), |d| format!("{} {}: · {}", tr("Disk"), d.letter, tr("{} free").replace("{}", &bytes(d.free))));
     one(ui, rows.next().unwrap(), tr("Disks"), &percent(busiest.map_or(0.0, |d| d.busy)), &sub, &st.disk);
@@ -322,7 +323,7 @@ fn load(ui: &mut Ui) {
     }
     let mut key = rect(r.x + 14.0, r.y + 11.0, r.w - 28.0, 20.0);
     for (l, v, col) in [(tr("Upload"), s.up, c.good), (tr("Download"), s.down, c.accent)] {
-        let v = speed(v);
+        let v = speed(&st.cfg.bar, v);
         let w = ui.p.measure(&v, 13.0, 600) + 2.0;
         ui.right(&v, key.cut_right(w), 13.0, 600, c.text);
         key.cut_right(6.0);
@@ -332,7 +333,7 @@ fn load(ui: &mut Ui) {
         ui.p.circle(dot.cx(), dot.cy() + 0.5, 3.5, col);
         key.cut_right(12.0);
     }
-    ui.right(&speed(peak as f64), rect(r.x, r.y + 32.0, r.w - 14.0, 16.0), 10.5, 400, c.faint);
+    ui.right(&speed(&st.cfg.bar, peak as f64), rect(r.x, r.y + 32.0, r.w - 14.0, 16.0), 10.5, 400, c.faint);
 
     let r = rows.next().unwrap();
     ui.card(r);

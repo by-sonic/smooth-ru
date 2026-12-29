@@ -186,8 +186,19 @@ fn reader(at: &Path) -> Result<Reader> {
     Ok(Reader::Library)
 }
 
+/// Files come from anywhere, and are read by many hands. One that trips somebody up counts as damaged and takes nothing else with it.
+fn safely<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|why| {
+        let text = why.downcast_ref::<String>().map(String::as_str).or(why.downcast_ref::<&str>().copied());
+        Err(Wrong::Damaged(text.unwrap_or("it could not be read").into()))
+    })
+}
+
 /// What is in an archive.
 pub fn look(at: &Path, password: Option<&str>) -> Result<Contents> {
+    safely(|| look_in(at, password))
+}
+fn look_in(at: &Path, password: Option<&str>) -> Result<Contents> {
     match reader(at)? {
         Reader::Zip => zip::look(at).or_else(|e| if matches!(e, Wrong::Io(_)) { Err(e) } else { library::look(at, password) }),
         Reader::Seven => seven::look(at, password),
@@ -203,7 +214,10 @@ pub type Wanted<'a> = Option<&'a [usize]>;
 /// Get everything out, or only what is wanted, into a folder. Nothing that is there is written over: what comes out gets a name of its own.
 /// If it does not work out, nothing is left behind.
 pub fn unpack(at: &Path, password: Option<&str>, wanted: Wanted, to: &Path, job: &Job) -> Result<Unpacked> {
-    let c = look(at, password)?;
+    safely(|| unpack_to(at, password, wanted, to, job))
+}
+fn unpack_to(at: &Path, password: Option<&str>, wanted: Wanted, to: &Path, job: &Job) -> Result<Unpacked> {
+    let c = look_in(at, password)?;
     let is_wanted = |i: usize| wanted.is_none_or(|w| w.contains(&i));
     let need: u64 = c.entries.iter().enumerate().filter(|(i, _)| is_wanted(*i)).map(|(_, e)| e.size).fold(0, u64::saturating_add);
     let free = out::free(to);
@@ -231,11 +245,11 @@ pub fn pack(what: &[PathBuf], to: &Path, format: Format, effort: Effort, passwor
     let list = out::gather(what)?;
     job.total.store(list.iter().map(|s| s.size).sum(), Relaxed);
     let part = to.with_extension(format!("{}.part", format.ending()));
-    let done = match (format, password) {
+    let done = safely(|| match (format, password) {
         (Format::Zip, None) => zip::pack(&list, &part, effort, job),
         (Format::Zip, Some(p)) => library::pack_zip(&list, &part, effort, p, job),
         (Format::Seven, p) => seven::pack(&list, &part, effort, p, job),
-    };
+    });
     let done = done.and_then(|_| job.go()).and_then(|_| if to.exists() { Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).into()) } else { Ok(std::fs::rename(&part, to)?) });
     if done.is_err() {
         let _ = std::fs::remove_file(&part);

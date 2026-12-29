@@ -7,6 +7,15 @@ pub fn t(en: &str) -> String {
 }
 
 const RU: &[(&str, &str)] = &[
+    ("Mouse", "Мышь"),
+    ("Kitchen speaker", "Колонка на кухне"),
+    ("Car", "Машина"),
+    ("Office", "Офис"),
+    ("Home", "Дом"),
+    ("University", "Университет"),
+    ("Back at two", "Буду в два"),
+    ("Work", "Работа"),
+    ("Music", "Музыка"),
     ("Ada", "Аня"),
     ("Ada Nowak", "Аня Новикова"),
     ("Kraków", "Казань"),
