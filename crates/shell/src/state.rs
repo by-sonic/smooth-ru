@@ -1608,10 +1608,17 @@ impl State {
     pub fn group(&self, id: isize) -> Option<&Vec<(isize, [f32; 4])>> {
         self.groups.get(smooth_core::pairs::group(id)?)
     }
+    /// Its windows as they stand on the screen, from the left to the right.
+    pub fn group_in_order(&self, id: isize) -> Option<Vec<isize>> {
+        let mut all: Vec<_> = self.group(id)?.iter().collect();
+        all.sort_by(|a, b| a.1[0].total_cmp(&b.1[0]).then(a.1[1].total_cmp(&b.1[1])));
+        Some(all.into_iter().map(|w| w.0).collect())
+    }
     /// What such an entry is called: the apps in it, or the windows if they are all of one app.
     pub fn group_name(&self, id: isize) -> Option<String> {
         let mut names: Vec<String> = vec![];
-        for (h, _) in self.group(id)? {
+        let all = self.group_in_order(id)?;
+        for h in &all {
             let name = self.owner.get(h).map(|o| self.app_name(o)).unwrap_or_default();
             if !name.is_empty() && !names.contains(&name) {
                 names.push(name);
@@ -1619,7 +1626,7 @@ impl State {
         }
         if names.len() < 2 {
             let title = |h: &isize| self.wins.iter().find(|w| w.hwnd == *h).map(|w| w.title.clone());
-            names = self.group(id)?.iter().filter_map(|(h, _)| title(h)).collect();
+            names = all.iter().filter_map(title).collect();
         }
         Some(names.join(" · "))
     }

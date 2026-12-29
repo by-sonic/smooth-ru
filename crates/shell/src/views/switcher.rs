@@ -78,9 +78,9 @@ pub fn draw(ui: &mut Ui) {
         let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
         match group {
             // The icons lie on top of each other a little, like cards in a hand.
-            Some(all) => {
+            Some(_) => {
                 let mut apps: Vec<String> = vec![];
-                for app in all.iter().filter_map(|w| st.owner.get(&w.0)) {
+                for app in st.group_in_order(*hwnd).unwrap_or_default().iter().filter_map(|w| st.owner.get(w)) {
                     if !apps.contains(app) {
                         apps.push(app.clone());
                     }
@@ -183,6 +183,9 @@ mod tests {
         let (left, right) = (o.thumbs[0].1, o.thumbs[1].1);
         assert!(left.right() < right.x && (left.y, left.h) == (right.y, right.h) && (left.w - right.w).abs() < 0.01);
         assert_eq!(o.spots.len(), 3, "nothing to close them all with");
+        // The one on the right was used last; the name still goes from the left to the right.
+        st.groups[0].reverse();
+        assert_eq!(st.group_in_order(smooth_core::pairs::number(0)).unwrap(), [1, 2]);
         // Two of one app would otherwise look like one window.
         st.owner.insert(2, st.owner[&1].clone());
         assert_eq!(st.group_name(smooth_core::pairs::number(0)).unwrap(), st.wins.iter().filter(|w| [1, 2].contains(&w.hwnd)).map(|w| w.title.as_str()).collect::<Vec<_>>().join(" · "));
