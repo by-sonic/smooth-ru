@@ -1984,9 +1984,10 @@ impl App {
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
-                    st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
-                    st.results.extend(v.iter().map(crate::search::file_hit));
-                    crate::search::sort(&mut st.results);
+                    let mut all: Vec<Hit> = st.results.iter().filter(|h| !matches!(h.icon, IconRef::File(_))).cloned().collect();
+                    all.extend(v.iter().map(crate::search::file_hit));
+                    crate::search::sort(&mut all);
+                    crate::search::replace(st, all);
                     self.dirty |= topic::SEARCH;
                 }
             }
@@ -2532,8 +2533,8 @@ impl App {
         if q.trim().is_empty() {
             return;
         }
-        self.st.results = crate::search::refresh(&self.st, &q, &self.st.results);
-        self.st.selected = self.st.selected.min(self.st.results.len().saturating_sub(1));
+        let all = crate::search::refresh(&self.st, &q, &self.st.results);
+        crate::search::replace(&mut self.st, all);
     }
 
     /// Exchange pins that cannot be started for the apps they stand for.

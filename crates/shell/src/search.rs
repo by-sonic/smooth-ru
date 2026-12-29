@@ -251,6 +251,14 @@ pub fn habit(h: &Hit) -> Option<&str> {
 pub fn sort(v: &mut [Hit]) {
     v.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
 }
+/// Other results for the same words. What somebody has gone to in the list stays chosen, wherever it is now; who has not
+/// moved yet wants the best one.
+pub fn replace(st: &mut State, all: Vec<Hit>) {
+    let chosen = st.results.get(st.selected).filter(|_| st.selected > 0);
+    let at = chosen.and_then(|c| all.iter().position(|h| h.title == c.title && h.icon == c.icon && h.kind == c.kind));
+    st.selected = at.unwrap_or(st.selected.min(all.len().saturating_sub(1)));
+    st.results = all;
+}
 /// Recompute search results after the app list changed, keeping file hits that arrived earlier.
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
     let mut v = results(st, query);
@@ -473,6 +481,25 @@ mod tests {
     #[test]
     fn the_web_is_always_an_option() {
         assert!(results(&state(), "zzzz").iter().any(|h| matches!(&h.act, Act::Url(u) if u.contains("zzzz"))));
+    }
+    #[test]
+    fn what_is_chosen_stays_chosen_when_files_arrive() {
+        let mut st = state();
+        let file = |name: &str, score| Hit { score, ..file_hit(&smooth_platform::files::Hit { name: name.into(), path: format!(r"C:\{name}"), folder: false }) };
+        st.results = results(&st, "not");
+        let mut all = st.results.clone();
+        all.insert(1, file("notes.txt", 700));
+        st.selected = 1;
+        let chosen = st.results[1].title.clone();
+        replace(&mut st, all.clone());
+        assert_eq!((st.selected, &st.results[2].title), (2, &chosen));
+        st.selected = 0;
+        all.insert(0, file("not.txt", 900));
+        replace(&mut st, all);
+        assert_eq!((st.selected, st.results[0].title.as_str()), (0, "not.txt"), "nobody has chosen yet");
+        st.selected = 9;
+        replace(&mut st, vec![]);
+        assert_eq!(st.selected, 0);
     }
     #[test]
     fn refresh_drops_uninstalled_apps_and_keeps_files() {

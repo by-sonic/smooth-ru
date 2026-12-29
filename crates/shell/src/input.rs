@@ -1422,6 +1422,8 @@ impl App {
         match f {
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                // Whoever types on after scrolling is looking for the best one again.
+                self.reveal = true;
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
@@ -1490,10 +1492,10 @@ impl App {
             VK_LEFT | VK_RIGHT if searching && !menu && !ctrl && !shift && self.search_side(k) => return,
             // The letters stand in rows, other menus are read down.
             VK_UP | VK_DOWN if menu && !letters => return self.step(if k == VK_UP { -1 } else { 1 }),
-            VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
-                if n > 0 {
-                    self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
+            VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
+                if let Some(to) = next_result(k, self.st.selected, self.st.results.len()) {
+                    self.st.selected = to;
+                    self.reveal = true;
                     self.dirty |= topic::SEARCH;
                 }
                 return;
@@ -1610,7 +1612,10 @@ impl App {
     fn step(&mut self, by: isize) {
         let Some((n, slot)) = self.front() else { return };
         let Some(s) = self.screens[n].surface(slot) else { return };
-        let all = s.page.order();
+        let mut all = s.page.order();
+        // The arrows go through the results. For Tab they are one place, or nobody would ever get to what comes after them.
+        let here = self.focus.map(|f| f.2);
+        all.retain(|p| here == Some(*p) || !s.page.spot(*p).is_some_and(|s| matches!(s.act, Act::Result(_)) && s.role == Role::Radio(false)));
         if all.is_empty() {
             return;
         }
@@ -2382,6 +2387,16 @@ fn at_end(t: &TextBox) -> bool {
     t.anchor == t.caret && t.caret == t.len()
 }
 
+/// Where a key leads among `n` results. Up from the first one is the last, a page ends at either.
+fn next_result(k: VIRTUAL_KEY, at: usize, n: usize) -> Option<usize> {
+    let last = n.checked_sub(1)?;
+    Some(match k {
+        VK_UP => at.checked_sub(1).unwrap_or(last),
+        VK_DOWN => (at + 1) % n,
+        VK_PRIOR => at.saturating_sub(crate::views::start::ROWS),
+        _ => (at + crate::views::start::ROWS).min(last),
+    })
+}
 /// The result and the button that opens it have the same action, but different roles.
 fn opens_result(act: &Act, role: Role, selected: usize) -> bool {
     role == Role::Button && matches!(act, Act::Result(i) if *i == selected)
@@ -2452,6 +2467,13 @@ mod tests {
         assert_eq!(peek_change(Some(2), None, false), Peek::End);
         assert_eq!(peek_change(None, None, true), Peek::Keep);
         assert_eq!(peek_change(None, None, false), Peek::Keep);
+    }
+    #[test]
+    fn every_result_can_be_reached() {
+        let go = |k, at| next_result(k, at, 20);
+        assert_eq!([go(VK_DOWN, 6), go(VK_DOWN, 19), go(VK_UP, 0), go(VK_UP, 7)], [Some(7), Some(0), Some(19), Some(6)]);
+        assert_eq!([go(VK_NEXT, 0), go(VK_NEXT, 15), go(VK_PRIOR, 15), go(VK_PRIOR, 3)], [Some(7), Some(19), Some(8), Some(0)]);
+        assert_eq!((next_result(VK_DOWN, 0, 0), next_result(VK_DOWN, 0, 1)), (None, Some(0)));
     }
     #[test]
     fn right_enters_the_selected_results_actions_only_after_editing() {
