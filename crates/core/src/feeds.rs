@@ -208,10 +208,13 @@ pub fn calendar_file(typed: &str) -> Option<String> {
     }
 }
 
-/// A username, @mention or pasted GitHub profile address.
+/// A username, an @mention, or the pasted address of a profile or of anything that belongs to it.
 pub fn github_user(text: &str) -> &str {
-    let path = text.split_once(['?', '#']).map_or(text, |(path, _)| path);
-    path.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("")
+    let path = text.trim().split_once(['?', '#']).map_or(text.trim(), |(path, _)| path);
+    // `git@github.com:ada/engine` is how git writes it.
+    let own = path.to_ascii_lowercase().find("github.com").map_or(path, |i| &path[i + "github.com".len()..]);
+    // The pages of an organisation, and the older ones of a user, have a word in front.
+    own.split(['/', ':', '@']).find(|p| !p.is_empty() && !["orgs", "users"].contains(p)).unwrap_or("")
 }
 
 /// The public contributions calendar of a GitHub profile: `(date, level 0-4, count)`, oldest first.
@@ -407,6 +410,13 @@ mod tests {
         for input in ["ada", "@ada", "https://github.com/ada/", "https://github.com/ada?tab=repositories", "https://github.com/ada/#readme", "https://github.com/ada?tab=repositories&q=org/repo"] {
             assert_eq!(github_user(input), "ada", "{input}");
         }
+        let of_a_repository = ["https://github.com/ada/engine", "github.com/ada/engine", "https://www.GitHub.com/ada/engine/issues/5", "https://github.com/ada/engine.git", "ada/engine"];
+        for input in
+            of_a_repository.into_iter().chain(["git@github.com:ada/engine.git", "ssh://git@github.com/ada/engine", "https://gist.github.com/ada/123", "https://github.com/orgs/ada/people", " @ada "])
+        {
+            assert_eq!(github_user(input), "ada", "{input}");
+        }
+        assert_eq!(github_user("https://github.com/"), "");
     }
     #[test]
     fn reads_contributions() {

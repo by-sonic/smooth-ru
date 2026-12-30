@@ -778,15 +778,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             (g, _) => busy(f, form, CARD, g.map(|g| g.load), st.gpu.of(g.map_or(0, |g| g.id))),
         },
         Island::Disk => {
-            let d = disk(st).unwrap_or_default();
+            // Not read yet is not full. The room is kept, so that nothing moves when the number comes.
+            let (d, read) = disk(st).map_or_else(|| (Disk::default(), false), |d| (d, true));
             let v = if d.total > 0 { 1.0 - part(d.free, d.total) } else { 0.0 };
+            let (free, like) = if read { (bytes(d.free), String::new()) } else { ("–".into(), bytes(888 << 30)) };
             match st.cfg.bar.disk {
-                DiskShows::Free if form != Meters::Full => short(f, form, g::DISK, v, &bytes(d.free), ""),
+                DiskShows::Free if form != Meters::Full => short(f, form, g::DISK, v, &free, &like),
                 DiskShows::Activity if form != Meters::Full => short(f, form, g::DISK, d.busy, &percent(d.busy), &percent(1.0)),
                 DiskShows::Free => {
                     gauge(f, v, g::DISK);
                     f.gap(8.0);
-                    f.text(&bytes(d.free), 13.0, 600, c.text);
+                    f.sized(&free, &like, 13.0, 600, c.text);
                     f.gap(5.0);
                     f.text(tr("free"), 12.5, 400, c.dim);
                 }

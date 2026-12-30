@@ -35,9 +35,28 @@ const NAMES: [&str; 14] =
 /// Is this text a secret, or is there one in it?
 pub fn looks_secret(text: &str) -> bool {
     let head = text.char_indices().nth(20_000).map_or(text, |(i, _)| &text[..i]).trim();
-    // An address may have something of the kind in it, and is still an address.
-    let words = head.split_whitespace().filter(|w| !w.contains("://"));
-    private_key(head) || words.flat_map(|w| w.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c)))).any(key) || bearer(head) || given(head)
+    // An address may have something of the kind in it, and is still an address, unless it lets in whoever has it.
+    let (addresses, words): (Vec<&str>, Vec<&str>) = head.split_whitespace().partition(|w| w.contains("://"));
+    private_key(head) || addresses.into_iter().any(way_in) || words.into_iter().flat_map(parts).any(key) || bearer(head) || given(head)
+}
+
+fn parts(w: &str) -> impl Iterator<Item = &str> {
+    w.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c)))
+}
+
+/// What stands in an address where only an example, or nobody's password, would.
+const SAMPLES: [&str; 14] = ["password", "passwd", "passwort", "pass", "pwd", "pw", "secret", "changeme", "example", "token", "mypassword", "yourpassword", "your-password", "your_password"];
+
+/// An address with a password in front of its host, `postgres://name:password@host/…`, or with a key there.
+fn way_in(address: &str) -> bool {
+    let all = address.split("://").skip(1).filter_map(|rest| rest.split(['/', '?', '\\']).next()?.rsplit_once('@').map(|(who, _)| who));
+    all.into_iter().any(|who| {
+        let (name, password) = who.split_once(':').unwrap_or((who, ""));
+        // `<password>`, `${PASSWORD}`, `****` and `xxxx` are only where it goes, and `postgres:postgres` is known to everybody.
+        let place = password.contains(['<', '(', '{', '[', '$', '…']) || password.chars().all(|c| "*x.".contains(c.to_ascii_lowercase()));
+        let sample = password.eq_ignore_ascii_case(name) || SAMPLES.iter().any(|s| password.eq_ignore_ascii_case(s));
+        password.len() >= 4 && !place && !sample || parts(who).any(key)
+    })
 }
 
 /// The beginning of a private key, with something behind it.
@@ -123,6 +142,14 @@ mod tests {
             format!("Send the bearer token along, as in\nAuthorization: Bearer {}", made("", 32)),
             "password: Summer2026!".into(),
             format!("-----BEGIN OPENSSH {} KEY-----\n{}\n", "PRIVATE", made("b3Bl", 100)),
+            "postgres://app:7hQ2xLm9Tz@db.example.com/shop".into(),
+            "https://deploy:7hQ2xLm9Tz@git.example.com/team/site.git".into(),
+            "DATABASE_URL=\"mysql://root:correct-horse@10.0.0.5:3306/shop?ssl=1\"".into(),
+            "redis://:7hQ2xLm9Tz@cache.example.com:6379".into(),
+            "psql postgresql+asyncpg://app:p%40ss%2Fw0rd@db/shop -c 'select 1'".into(),
+            "PORT=80\nMONGO=mongodb+srv://app:hunter2hunter@one.example.com/".into(),
+            format!("git clone https://x-access-token:{}@github.com/ada/engine", made("ghs_", 36)),
+            format!("https://{}@github.com/ada/engine.git", made("ghp_", 36)),
         ] {
             assert!(looks_secret(&t), "{t}");
         }
@@ -162,6 +189,18 @@ mod tests {
             "a bearer of bad news from 1914-1918, he said",
             "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIEAgAAuTANBgkqhkiG9w0BAQUFADBaMQswCQYDVQQGEwJJ\n-----END CERTIFICATE-----",
             "The file begins with -----BEGIN PRIVATE KEY----- and ends with -----END PRIVATE KEY-----.",
+            "ssh://git@github.com/ada/engine.git",
+            "https://ada@bitbucket.example/ada/engine",
+            "postgres://user:password@localhost:5432/mydb",
+            "postgres://postgres:postgres@localhost/postgres",
+            "postgres://app:<password>@db.example.com/shop",
+            "postgres://app:${DB_PASSWORD}@db.example.com/shop",
+            "postgres://app:****@db.example.com/shop",
+            "http://localhost:3000/@ada:notes",
+            "https://medium.example/@ada/a-story:part-2@home",
+            "https://a.example/?mail=ada:9@b.example",
+            "http://[2001:db8::1]:8080/",
+            "see http://a.example:80 and mail ada:9@b.example",
         ] {
             assert!(!looks_secret(t), "{t}");
         }

@@ -74,6 +74,8 @@ pub enum Ev {
     Display,
     /// A drive was plugged in or pulled out.
     Plugged,
+    /// The clock was set, or taken to another time zone.
+    Time,
     /// Woke up from sleep.
     Resumed,
     /// The screen went on or off, or the session was locked or unlocked.
@@ -374,6 +376,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             // Another contrast theme, after the setting itself.
             WM_SYSCOLORCHANGE => push(Ev::Settings(0)),
             WM_FONTCHANGE => push(Ev::Fonts),
+            WM_TIMECHANGE => push(Ev::Time),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Display),
             // Windows tells every window about a letter that comes or goes, and about much else.
             WM_DEVICECHANGE if matches!(w.0 as u32, DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE) => push(Ev::Plugged),

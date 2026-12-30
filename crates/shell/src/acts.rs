@@ -1173,7 +1173,9 @@ impl App {
                         self.todos_changed();
                     }
                     (_, m) => {
-                        self.st.own.push(OwnEvent { title: e.title, start: day.at(m.unwrap_or(0)) });
+                        let start = day.at(m.unwrap_or(0));
+                        self.reminders.typed(start, &e.title, self.st.cfg.home.remind_minutes * 60, util::local_now());
+                        self.st.own.push(OwnEvent { title: e.title, start });
                         self.events_changed();
                         if f == Field::Todo {
                             self.st.day = day;

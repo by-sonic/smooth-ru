@@ -204,6 +204,12 @@ pub fn is_picture(path: &str) -> bool {
     matches!(end.as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic" | "avif" | "ico"))
 }
 
+/// Programs that only promise what they copy, and draw it when somebody asks. Asked at once, for the list of what was copied,
+/// Illustrator neither copies nor pastes any more.
+pub fn only_promises(program: &str) -> bool {
+    program.rsplit(['\\', '/']).next().is_some_and(|p| p.eq_ignore_ascii_case("illustrator.exe"))
+}
+
 /// Did a picture on the clipboard come from a program that takes screenshots? Windows does some of it
 /// through helpers; for those `keys` counts, the seconds since the keys for a screenshot were pressed.
 pub fn is_shot(program: &str, keys: Option<u64>) -> bool {
@@ -353,6 +359,11 @@ fn images(v: &[StashItem]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn whoever_only_promises_is_not_asked() {
+        assert!(only_promises(r"C:\Program Files\Adobe\Adobe Illustrator 2024\Support Files\Contents\Windows\Illustrator.exe"));
+        assert!(!only_promises(r"C:\Program Files\Adobe\Adobe Photoshop 2024\Photoshop.exe") && !only_promises("") && !only_promises(r"C:\Illustrator.exe\other.exe"));
+    }
     #[test]
     fn a_picture_on_no_list_goes_after_a_while() {
         let dir = std::env::temp_dir().join(format!("smooth-strays-{}", std::process::id()));

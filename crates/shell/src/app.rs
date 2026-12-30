@@ -42,6 +42,10 @@ use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// How many milliseconds of this second are over.
+fn into_second() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis() as u64)
+}
 /// Milliseconds until the computer is measured again; `None` when nobody would see it. `looks`: how often it was since somebody could see it.
 fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u64> {
     match () {
@@ -409,6 +413,9 @@ pub struct App {
     failed: u32,
     /// How often in a row not everything could be painted.
     unpainted: u32,
+    /// The day the last whole minute was in.
+    day: i64,
+    pub reminders: smooth_core::remind::Reminders,
     /// What the pill of an upright bar has said last, see `State::pill_news`.
     told: Option<String>,
     pub tray_click: Option<(usize, Instant)>,
@@ -616,6 +623,8 @@ impl App {
             said: (String::new(), Instant::now()),
             failed: 0,
             unpainted: 0,
+            day: util::local_now().div_euclid(86_400),
+            reminders: Default::default(),
             told: None,
             tray_click: None,
             tray_hover: Default::default(),
@@ -1004,11 +1013,12 @@ impl App {
         match t {
             Tick::StartGroup => self.arm_start_group(),
             Tick::Minute => {
-                let was = std::mem::replace(&mut self.st.now, util::local_now());
-                let was_day = was.div_euclid(86_400);
-                self.remind(was);
+                self.st.now = util::local_now();
+                self.remind();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
-                if self.st.now.div_euclid(86_400) != was_day {
+                // `now` is no measure for it: the clock with seconds has moved it on before this.
+                let day = self.st.now.div_euclid(86_400);
+                if std::mem::replace(&mut self.day, day) != day {
                     self.dirty |= topic::GITHUB;
                     if !self.st.cfg.feeds.github.is_empty() {
                         self.later(Tick::Github, 0);
@@ -1023,14 +1033,13 @@ impl App {
                     self.event(Ev::Visible(true));
                 }
                 self.expire_clips();
-                self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
+                self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20 - into_second());
             }
             Tick::Clock => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::SECOND;
                 // Right when the second changes, or the clock would now and then skip one.
-                let into = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis());
-                self.after(Tick::Clock, 1005 - into as u64);
+                self.after(Tick::Clock, 1005 - into_second());
             }
             Tick::Second => {
                 if self.st.timer.as_ref().is_some_and(|t| t.over()) {
@@ -1409,6 +1418,14 @@ impl App {
             }
             Ev::Display => self.after(Tick::Display, 400),
             Ev::Plugged => self.after(Tick::Drives, 500),
+            // The next minute begins at another time than was thought, and so does everything in the calendar.
+            Ev::Time => {
+                self.after(Tick::Minute, 0);
+                if self.waiting(Tick::Clock) {
+                    self.after(Tick::Clock, 0);
+                }
+                self.later(Tick::Calendars, 3000);
+            }
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
@@ -1887,7 +1904,7 @@ impl App {
                     self.after(Tick::Cover, 300);
                 }
             }
-            Msg::Stats(s, top) => {
+            Msg::Stats(mut s, top) => {
                 fn keep<T>(v: &mut VecDeque<T>, x: T) {
                     v.push_back(x);
                     while v.len() > 60 {
@@ -1903,6 +1920,10 @@ impl App {
                 }
                 st.gpu.next(s.gpus.iter().map(|g| (g.id, g.load)), 60);
                 keep(&mut st.cpu, s.cpu);
+                // They are only read while somebody looks. An island that comes back shows what it did, and not a full disk.
+                if s.disks.is_empty() {
+                    s.disks = std::mem::take(&mut st.stats.disks);
+                }
                 st.stats = s;
                 if let Some(t) = top {
                     st.top = t;
@@ -1913,6 +1934,10 @@ impl App {
                 } else {
                     views::bar::meters(st).iter().zip(&was).filter(|(now, was)| now != was).fold(views::bar::curves(st), |all, (m, _)| all | m.0)
                 };
+                // The next look is planned by whoever paints. Where all is as before nobody does, and it would stay so.
+                if self.dirty == 0 {
+                    self.demand();
+                }
             }
             Msg::Processes(l) => self.looked(l),
             Msg::Processor(name) => {
@@ -2082,6 +2107,8 @@ impl App {
             Msg::Events(_, v) => {
                 st.events = v;
                 self.dirty |= topic::AGENDA;
+                // One of them may have come at the last moment.
+                self.remind();
             }
             Msg::Github(_, v) => {
                 if st.github != v {
@@ -3852,16 +3879,17 @@ impl App {
     }
 
     /// Tell about what will begin, for whoever wants that.
-    fn remind(&mut self, last: i64) {
-        let (st, before) = (&self.st, self.st.cfg.home.remind_minutes * 60);
+    fn remind(&mut self) {
+        let before = self.st.cfg.home.remind_minutes * 60;
         if before == 0 || self.shared() {
             return;
         }
-        let events = st.events.iter().filter(|e| !e.all_day).map(|e| (e.start, &e.title, e.place.as_str(), &e.link));
+        let st = &self.st;
+        let events = st.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str(), (e.place.as_str(), &e.link)));
         // Without a time they are kept at midnight.
-        let own = st.own.iter().filter(|e| smooth_core::date::minutes(e.start) != 0).map(|e| (e.start, &e.title, "", &None));
-        let due = events.chain(own).filter(|e| smooth_core::date::soon(e.0, before, last, st.now)).min_by_key(|e| e.0);
-        let Some((title, link, when)) = due.map(|(start, title, place, link)| (title.clone(), link.clone(), [&st.clock(smooth_core::date::minutes(start)), place].join("  "))) else { return };
+        let own = st.own.iter().filter(|e| smooth_core::date::minutes(e.start) != 0).map(|e| (e.start, e.title.as_str(), ("", &None)));
+        let Some((start, title, (place, link))) = self.reminders.due(events.chain(own), before, st.now) else { return };
+        let (title, link, when) = (title.to_string(), link.clone(), [&st.clock(smooth_core::date::minutes(start)), place].join("  "));
         let _ = unsafe { windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK) };
         self.say_long(&title, when.trim_end(), To::Event(link));
     }
