@@ -136,6 +136,8 @@ pub struct Spot {
     pub glow: Option<f32>,
     /// A slider's value.
     pub value: f32,
+    /// How far from the ends of a slider its handle stops.
+    pub ends: f32,
     /// Shown in a bubble while hovering.
     pub tip: Option<String>,
     /// Can be dragged along the bar.
@@ -373,6 +375,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             role: Role::Button,
             glow: Some(glow),
             value: 0.0,
+            ends: 0.0,
             tip: None,
             drag: None,
             take: None,
@@ -441,7 +444,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
         s.glow = None;
-        s.value = v;
+        (s.value, s.ends) = (v, q);
         s
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {

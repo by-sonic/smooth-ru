@@ -44,8 +44,8 @@ pub enum Grab {
         pin: Option<Tile>,
         take: Option<u64>,
     },
-    /// The slider and its box, and whether it is one of the thick ones.
-    Slide(Slide, Rect, bool),
+    /// The slider and its box, and how far from the ends of that its handle stops.
+    Slide(Slide, Rect, f32),
     Text(Field, Slot),
     /// A list by the mark at its edge, and how far down the mark.
     Scroll(Slot, f32),
@@ -269,9 +269,9 @@ impl App {
                     _ => {}
                 }
             }
-            Grab::Slide(s, r, thick) => {
-                let (s, r, thick) = (s.clone(), *r, *thick);
-                self.slide(&s, r, thick, x);
+            Grab::Slide(s, r, ends) => {
+                let (s, r, ends) = (s.clone(), *r, *ends);
+                self.slide(&s, r, ends, x);
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
@@ -736,9 +736,8 @@ impl App {
         win::capture(Some(h));
         self.grab = match (&spot.act, button) {
             (Act::Slide(s), Button::Left) => {
-                let thick = spot.r.h > 26.0;
-                self.slide(s, r, thick, x);
-                Grab::Slide(s.clone(), r, thick)
+                self.slide(s, r, spot.ends, x);
+                Grab::Slide(s.clone(), r, spot.ends)
             }
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
@@ -912,10 +911,9 @@ impl App {
     fn leftward(&self, s: &Slide) -> bool {
         self.st.rtl && !matches!(s, Slide::Seek)
     }
-    fn slide(&mut self, s: &Slide, r: Rect, thick: bool, x: f32) {
+    fn slide(&mut self, s: &Slide, r: Rect, ends: f32, x: f32) {
         let x = if self.leftward(s) { r.x + r.right() - x } else { x };
-        let v = if thick { (x - r.x - r.h / 2.0) / (r.w - r.h) } else { (x - r.x) / r.w };
-        self.slide_to(s, v.clamp(0.0, 1.0));
+        self.slide_to(s, value_at(r, ends, x));
     }
     pub fn slide_to(&mut self, s: &Slide, v: f32) {
         match s {
@@ -2494,9 +2492,24 @@ fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
     }
 }
 
+/// What a slider is set to when its handle is where the pointer is.
+fn value_at(r: Rect, ends: f32, x: f32) -> f32 {
+    ((x - r.x - ends) / (r.w - 2.0 * ends)).clamp(0.0, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_handle_of_a_slider_stays_under_the_pointer() {
+        for (r, ends) in [(rect(10.0, 0.0, 200.0, 18.0), 6.0), (rect(10.0, 0.0, 200.0, 40.0), 20.0), (rect(10.0, 0.0, 100.0, 32.0), 0.0)] {
+            for v in [0.0, 0.25, 0.5, 1.0] {
+                let handle = r.x + ends + (r.w - 2.0 * ends) * v;
+                assert!((value_at(r, ends, handle) - v).abs() < 1e-4, "{r:?} {v}");
+            }
+            assert_eq!((value_at(r, ends, r.x - 50.0), value_at(r, ends, r.right() + 50.0)), (0.0, 1.0));
+        }
+    }
 
     #[test]
     fn a_whole_window_shows_after_a_rest_and_changes_at_once() {
