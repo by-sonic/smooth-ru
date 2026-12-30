@@ -219,6 +219,8 @@ fn clear_all() {
 static SHOWN: Mutex<Vec<(isize, Instant, u32)>> = Mutex::new(vec![]);
 /// How often Explorer may hide one right after we have shown it.
 const INSISTS: u32 = 3;
+/// After that it has the last word for a while. Not for ever: without a taskbar some programs cannot change the keyboard layout.
+const PEACE: Duration = Duration::from_secs(600);
 /// Whether to show this taskbar, which nobody sees anyway. Next to the bar of another program Explorer may hide it every time.
 /// Each round changes the room for windows, and everything maximised jumps, for as long as somebody insists.
 fn once_more(h: isize) -> bool {
@@ -231,7 +233,9 @@ fn once_more(h: isize) -> bool {
 /// `last`: how long ago it was shown, and how often in a row. Returns whether to show it, and how often that is now.
 fn insist(last: Option<(Duration, u32)>) -> (bool, u32) {
     match last {
-        Some((_, n)) if n >= INSISTS => (false, n),
+        // It is still on its way.
+        Some((ago, n)) if ago < Duration::from_millis(250) => (true, n),
+        Some((ago, n)) if n >= INSISTS && ago < PEACE => (false, n),
         Some((ago, n)) if ago < Duration::from_secs(10) => (true, n + 1),
         _ => (true, 1),
     }
@@ -522,16 +526,20 @@ mod tests {
     /// Another program has a bar of its own, and Explorer hides the taskbar whenever that changes the room for windows.
     #[test]
     fn explorer_has_the_last_word() {
-        let (mut last, mut shown) = (None, 0);
-        for _ in 0..100 {
-            let (yes, n) = insist(last);
-            shown += yes as u32;
-            last = Some((Duration::from_millis(900), n));
+        // An hour in which it is hidden again every time, a second later.
+        let (mut at, mut last, mut shown) = (0u64, None::<(u64, u32)>, vec![]);
+        while at < 3_600_000 {
+            let (yes, n) = insist(last.map(|(t, n)| (Duration::from_millis(at - t), n)));
+            if yes {
+                shown.push(at / 1000);
+            }
+            last = Some((if yes { at } else { last.unwrap().0 }, n));
+            at += 900;
         }
-        assert_eq!(shown, INSISTS);
-        assert_eq!(insist(Some((Duration::from_secs(3600), INSISTS))), (false, INSISTS), "it would only start again");
+        assert_eq!(shown.len(), 6 * INSISTS as usize, "{shown:?}");
+        assert!(shown[2] < 3 && shown[3] >= 600);
         assert_eq!(insist(Some((Duration::from_secs(60), 1))), (true, 1), "now and then is no quarrel");
-        assert!(once_more(-7) && once_more(-7) && once_more(-7) && !once_more(-7) && once_more(-8), "each for itself");
+        assert!((0..20).all(|_| once_more(-7)), "asked again before Explorer could answer");
     }
     #[test]
     fn a_window_made_clear_can_be_put_back() {
