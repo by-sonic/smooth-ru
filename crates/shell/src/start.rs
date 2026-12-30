@@ -10,8 +10,10 @@ use std::time::{Duration, Instant};
 const TOGETHER: Duration = Duration::from_millis(800);
 /// Ours closed because theirs came, not for another reason some time ago.
 const JUST_NOW: Duration = Duration::from_millis(500);
-/// Theirs comes to the front before it can be seen, and takes a moment to go.
-const TRIES: u32 = 15;
+/// Theirs comes to the front before it can be seen, and takes a moment to go. Every picture of it on the screen is one too
+/// many, so look often, but not for longer than a second.
+const TRIES: u32 = 60;
+const AGAIN: u64 = 8;
 
 /// What comes after theirs is gone.
 struct Next {
@@ -69,7 +71,7 @@ impl App {
                 self.theirs.next = Some(Next { ours: !meant_to_close(self.theirs.ours()), _right: keys::Right::earn() });
                 taskbar::close_start();
             }
-            self.after(Tick::Start, 30);
+            self.after(Tick::Start, AGAIN);
         }
     }
 }

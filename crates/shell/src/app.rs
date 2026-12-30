@@ -2862,10 +2862,8 @@ impl App {
                 self.after(Tick::Look, 400);
             }
         }
-        let moved = std::mem::replace(&mut self.covered, covered) != self.covered;
-        if self.game || changed || moved {
-            self.leave_to_game();
-        }
+        self.covered = covered;
+        self.leave_to_game();
         // The settings stay open next to other windows, but not on top of a video.
         if self
             .shown
@@ -3309,10 +3307,12 @@ impl App {
     }
     /// On the screen of a game nothing of ours takes clicks, unless it was called there. The bar on another screen
     /// still does: a click that went through it would hit whatever is behind, and take the game's screen for nothing.
-    fn leave_to_game(&self) {
-        for s in &self.screens {
-            let called = !self.soft && self.shown.panel.as_ref().is_some_and(|p| p.monitor == s.m.id);
-            s.vanish(self.game && !called && taken(&self.covered, s.m.id));
+    pub fn leave_to_game(&mut self) {
+        let panel = self.shown.panel.as_ref().filter(|_| !self.soft).map(|p| p.monitor);
+        let menu = self.shown.menu.as_ref().map(|p| p.monitor);
+        for s in &mut self.screens {
+            let called = [panel, menu].contains(&Some(s.m.id));
+            s.attend(self.game && !called && taken(&self.covered, s.m.id), called);
         }
     }
     /// Return the keyboard to whoever had it, if it is still with us.
@@ -3371,6 +3371,7 @@ impl App {
             _ => {}
         }
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
+        self.leave_to_game();
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {

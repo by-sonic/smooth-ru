@@ -122,6 +122,13 @@ pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Tasks(_) | What::Archive | What::Pack | What::Glance | What::Welcome(_) | What::Switcher)
 }
 
+/// Has the window for clicks anything to do? With nothing to click on it is one pixel large and nobody sees it, but it still lies on
+/// top. Programs that share a window with others look for just that: whatever has something above it they take for covered,
+/// and of a game they show a black picture then. `full`: something else fills the screen, `nothing`: there is nothing to click on.
+fn is_wanted(called: bool, game: bool, full: bool, nothing: bool) -> bool {
+    called || !game && !(full && nothing)
+}
+
 /// Room around the bar for its shadow, for magnified apps and for the light where the pointer calls it.
 const REACH: f32 = 40.0;
 
@@ -269,6 +276,12 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
+    /// A game has this screen, and nobody has called anything of ours there.
+    game: bool,
+    /// Something was opened here that needs the keyboard.
+    called: bool,
+    /// Whether the window for clicks is there at all, see `present`.
+    present: bool,
     /// Every click on this screen ends up with us.
     covers: bool,
     /// Pixels at the end of that edge which are left to the buttons of a window.
@@ -354,6 +367,9 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: covered,
+            game,
+            called: false,
+            present: !covered && !game,
             covers: false,
             spared: 0,
             guest: 0,
@@ -363,7 +379,7 @@ impl Overlay {
         if !covered {
             win::visible(show, true);
         }
-        if !game {
+        if o.present {
             win::visible(input, true);
         }
         Ok(o)
@@ -1041,6 +1057,7 @@ impl Overlay {
             win::region(self.input, (bounds.0, bounds.1), &v);
             self.region = v;
         }
+        self.present();
     }
 
     /// The part between the middle of an island and the edge of the screen. It belongs to the island
@@ -1396,9 +1413,18 @@ impl Overlay {
             let _ = s.glass.press(true, None).and_then(|_| s.glass.press(false, motion.bounce()));
         }
     }
-    /// For games: not even the thread at the edge stays.
-    pub fn vanish(&self, gone: bool) {
-        win::visible(self.input, !gone);
+    /// `game`: not even the thread at the edge stays. `called`: something was opened here, and a hidden window cannot have the
+    /// keyboard.
+    pub fn attend(&mut self, game: bool, called: bool) {
+        (self.game, self.called) = (game, called);
+        self.present();
+    }
+    /// Show the window for clicks, or hide it.
+    fn present(&mut self) {
+        let on = is_wanted(self.called, self.game, self.kept_off, self.region.is_empty());
+        if std::mem::replace(&mut self.present, on) != on {
+            win::visible(self.input, on);
+        }
     }
 
     fn span(&mut self, deep: i32) {
@@ -1557,6 +1583,15 @@ fn pixels(r: Rect, scale: f32, (x, y): (i32, i32)) -> Option<[i16; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nothing_lies_over_a_full_screen_without_a_reason() {
+        let (game, full, nothing) = (true, true, true);
+        assert!(!is_wanted(false, false, full, nothing), "a game in an ordinary window, which nobody has told us is one");
+        assert!(is_wanted(false, false, full, !nothing), "the pill is out over a film and can be clicked");
+        assert!(is_wanted(false, false, !full, nothing), "the bar has only just come");
+        assert!(!is_wanted(false, game, full, !nothing), "in a game not even that");
+        assert!(is_wanted(true, false, full, nothing) && is_wanted(true, game, full, nothing), "Start needs the keyboard before it is drawn");
+    }
     #[test]
     fn an_icon_has_a_place_on_the_desktop() {
         let icon = rect(300.0, 20.0, 24.0, 24.0);

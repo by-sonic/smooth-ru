@@ -8,7 +8,7 @@ use smooth_core::tasks::Aside;
 use smooth_core::{rect, Rect};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -103,6 +103,11 @@ fn store_app_above(h: HWND) -> bool {
 /// Windows lets no other program take the front from such an app; only its own Alt+Tab can, or a click on another window.
 pub fn front_is_locked() -> bool {
     store_app_above(hwnd(foreground()))
+}
+/// When the Alt+Tab of Windows came to the front, or its Task View, or 0 if neither is there. In its own time, like that of a key.
+static SWITCHER: AtomicU32 = AtomicU32::new(0);
+pub fn their_switcher() -> Option<u32> {
+    Some(SWITCHER.load(Relaxed)).filter(|t| *t != 0)
 }
 /// Windows hides a Store app in full screen while another window is in use, just as it hides those of other desktops and what
 /// is left of some that were closed. Only the first can be gone back to from here, and it stays above all others.
@@ -947,13 +952,18 @@ thread_local! {
 
 /// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
 pub fn watch(post: Post<Change>) {
-    unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
+    unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, time: u32) {
         if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
             return;
         }
         let what = match ev {
             EVENT_OBJECT_CLOAKED | EVENT_OBJECT_UNCLOAKED if (NO_BANNERS.load(Relaxed) || BANNERS.get().is_some()) && is_banner(h) => return banner(h, ev == EVENT_OBJECT_UNCLOAKED),
             EVENT_SYSTEM_FOREGROUND => {
+                if !matches!(class(h).as_str(), ISLAND | "MultitaskingViewFrame" | "ForegroundStaging") {
+                    SWITCHER.store(0, Relaxed);
+                } else if their_switcher().is_none() {
+                    SWITCHER.store(time.max(1), Relaxed);
+                }
                 follow(h);
                 Change::Foreground
             }

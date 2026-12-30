@@ -2104,6 +2104,7 @@ impl App {
     /// Put a panel that opened by itself under the user's control.
     fn keep_open(&mut self, h: isize) {
         self.soft = false;
+        self.leave_to_game();
         self.cancel(Tick::Unhover);
         if !self.run.hands_off {
             let front = wins::foreground();

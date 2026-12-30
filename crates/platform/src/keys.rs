@@ -1,7 +1,7 @@
 //! The keys the shell answers instead of Windows. The hook has a thread to itself: whatever the
 //! rest of the program does, typing stays immediate.
 use crate::Post;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::SystemInformation::GetTickCount64;
@@ -115,6 +115,8 @@ struct Machine {
     alt_kept: bool,
     /// Alt+Tab went to Windows, and so does every Tab until Alt is let go.
     alt_left: bool,
+    /// Hardware timestamp of the last press of Alt that we have heard.
+    alt_at: u32,
     /// Windows does not know that Win is down, see `On::deaf`.
     hidden: bool,
     down: [bool; 256],
@@ -140,6 +142,7 @@ impl Default for Machine {
             shift_at: 0,
             alt_kept: false,
             alt_left: false,
+            alt_at: 0,
             hidden: false,
             down: [false; 256],
             typed: None,
@@ -174,7 +177,7 @@ struct On {
     /// Windows refuses the keys we would slip in. Some games see to that, even while they are minimised. Then the only
     /// way to keep its Start menu closed is not to tell it about Win at all.
     deaf: bool,
-    /// What is in front gives way to nobody but Windows.
+    /// What is in front gives way to nobody but Windows, or its own Alt+Tab is open already.
     locked: bool,
 }
 
@@ -229,6 +232,11 @@ impl Machine {
             self.down[VK_LCONTROL.0 as usize] = false;
             self.down[VK_RCONTROL.0 as usize] = false;
         }
+    }
+    /// Did the Alt+Tab of Windows open after the last Alt that we have heard? Then it did so over a program that runs as
+    /// administrator: its keys do not get to us, those for the list of Windows do. We must not open a second one below it.
+    fn too_late(&self, theirs: Option<u32>) -> bool {
+        theirs.is_some_and(|t| t.wrapping_sub(self.alt_at) < u32::MAX / 2)
     }
     /// A release has to go where the press went. If Windows saw one and not the other, the key
     /// would stay down for every program.
@@ -293,6 +301,9 @@ impl Machine {
                     }
                     out.mask = std::mem::take(&mut self.alt_kept);
                     self.alt_left = false;
+                } else if !was || !self.held_alt {
+                    // Where the last release went unheard this looks like a repeat, but Windows knows better.
+                    (self.alt_at, self.alt_left) = (now, false);
                 }
                 self.alt = down;
                 // Not for the release or the repeats of an Alt that Windows never saw.
@@ -461,6 +472,12 @@ const OURS: usize = 0x534d_4f4f;
 
 /// Windows did not take the last key that we slipped in, see `On::deaf`.
 static REFUSED: AtomicBool = AtomicBool::new(false);
+/// Means nothing to anybody.
+const NOTHING: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+thread_local! {
+    /// How many of the events that we slipped in have come by here and were kept by nobody.
+    static PASSED: Cell<u32> = const { Cell::new(0) };
+}
 
 /// Whether to try out if Windows takes our keys before it sees Win. Other programs see that key too, and some lose the next
 /// letter over it. So only in a game, and outside of one after Windows has refused a key.
@@ -468,10 +485,13 @@ fn should_probe_deaf(vk: u16, down: bool, win_held: bool, other_mod_held: bool, 
     down && matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN) && !win_held && !on.their_start && (on.win_only || on.win && refused && !other_mod_held)
 }
 
-/// False if Windows did not take it.
+/// False if Windows did not take it. It says that it has also when another program listens to the keys and keeps this one, as what
+/// protects games from cheats does with keys that no finger has pressed. Then one press of Win would open its Start and ours.
+/// But all who listen are asked before `SendInput` returns, we among them. Only for the thread of the hook.
 fn mask_key() -> bool {
-    const NOTHING: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
-    let taken = unsafe { SendInput(&[press(NOTHING, false), press(NOTHING, true)], size_of::<INPUT>() as i32) == 2 };
+    PASSED.set(0);
+    let sent = unsafe { SendInput(&[press(NOTHING, false), press(NOTHING, true)], size_of::<INPUT>() as i32) == 2 };
+    let taken = sent && PASSED.get() == 2;
     REFUSED.store(!taken, Relaxed);
     taken
 }
@@ -565,6 +585,11 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if code == HC_ACTION as i32 {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
+            if k.dwExtraInfo == OURS && k.vkCode as u16 == NOTHING.0 {
+                let kept = CallNextHookEx(None, code, w, l);
+                PASSED.set(PASSED.get() + (kept.0 == 0) as u32);
+                return kept;
+            }
             if k.dwExtraInfo != OURS {
                 let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
                 let injected = k.flags.contains(LLKHF_INJECTED);
@@ -617,7 +642,8 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     let other_mod = h.ctrl || h.alt || h.shift || m.alt || m.shift || m.down[VK_LCONTROL.0 as usize] || m.down[VK_RCONTROL.0 as usize];
                     should_probe_deaf(vk, down, m.win, other_mod, &on, REFUSED.load(Relaxed))
                 });
-                on.locked = (v == VK_TAB && on.alt_tab || on.above_tab) && down && !on.switching && crate::wins::front_is_locked();
+                let late = || STATE.with_borrow(|(m, _)| m.too_late(crate::wins::their_switcher()));
+                on.locked = (v == VK_TAB && on.alt_tab || on.above_tab) && down && !on.switching && (late() || crate::wins::front_is_locked());
                 // Tried out before it matters: once Windows has seen Win it is too late.
                 on.deaf = probe && !mask_key();
                 let v = STATE.with_borrow_mut(|(m, _)| m.step(vk, down, &on, k.time, injected));
@@ -1179,6 +1205,54 @@ mod tests {
                 assert!(run(&mut Machine::default(), &on, keys).iter().all(|v| *v == Verdict::default()));
             }
         }
+    }
+    /// Both opened: Windows took the key that we slipped in, and another program kept it.
+    #[test]
+    fn a_key_that_somebody_else_keeps_was_not_taken() {
+        unsafe extern "system" fn eats(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+            let k = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
+            if code == HC_ACTION as i32 && k.dwExtraInfo == OURS && k.vkCode as u16 == NOTHING.0 {
+                return LRESULT(1);
+            }
+            unsafe { CallNextHookEx(None, code, w, l) }
+        }
+        let listen = |f: HOOKPROC| unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, f, None, 0) };
+        let there = unsafe { SendInput(&[press(NOTHING, false), press(NOTHING, true)], size_of::<INPUT>() as i32) } == 2;
+        // Nobody can press anything where no screen is.
+        let (true, Ok(ours)) = (there, listen(Some(hook))) else { return };
+        assert!(mask_key() && !REFUSED.load(Relaxed));
+        // Whoever comes later is asked first.
+        let before = listen(Some(eats)).unwrap();
+        assert!(!mask_key() && REFUSED.load(Relaxed), "it never gets to us");
+        unsafe { UnhookWindowsHookEx(ours).unwrap() };
+        let ours = listen(Some(hook)).unwrap();
+        assert!(!mask_key(), "it gets to us and no further");
+        unsafe { UnhookWindowsHookEx(before).unwrap() };
+        assert!(mask_key() && !REFUSED.load(Relaxed));
+        unsafe { UnhookWindowsHookEx(ours).unwrap() };
+    }
+    /// Alt and a click on a program that runs as administrator: nobody tells us that Alt is let go. In front of it Alt+Tab is that
+    /// of Windows, and only its second Tab gets to us.
+    #[test]
+    fn no_second_switcher_below_that_of_windows() {
+        let mut m = Machine::default();
+        let press = |m: &mut Machine, now: u32, locked: bool, held: bool, k: u16, down: bool| {
+            m.agree(k, Held { win: false, alt: held, shift: false, ctrl: false }, now);
+            m.step(k, down, &On { locked, ..ALL }, now, false)
+        };
+        press(&mut m, 1000, false, false, ALT, true);
+        assert_eq!(press(&mut m, 1100, false, true, TAB, true).key, Some(Key::Switch(false)));
+        press(&mut m, 1150, false, true, TAB, false);
+        assert!(m.too_late(Some(5000)) && !m.too_late(Some(900)) && !m.too_late(None));
+        // Theirs came at 5000.
+        for t in [5200, 5400] {
+            assert_eq!(press(&mut m, t, true, true, TAB, true), Verdict::default());
+            assert_eq!(press(&mut m, t + 50, false, true, TAB, false), Verdict::default());
+        }
+        // Back in a window whose keys we hear. That Alt is a new one, although the last was never let go.
+        press(&mut m, 9000, false, false, ALT, true);
+        assert!(!m.too_late(Some(5000)), "all windows were open, and Alt was pressed over them");
+        assert_eq!(press(&mut m, 9100, false, true, TAB, true).key, Some(Key::Switch(false)));
     }
     #[test]
     fn no_key_is_tried_out_where_windows_takes_them() {
