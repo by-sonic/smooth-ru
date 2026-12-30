@@ -184,6 +184,10 @@ fn disk(st: &State) -> Option<Disk> {
     let one = all.next()?;
     Some(all.fold(one, |a, d| Disk { letter: ALL, free: a.free + d.free, total: a.total + d.total, busy: a.busy.max(d.busy), ..a }))
 }
+/// The drive, what is free on it, and what to keep the room for. Not read yet is not full: nothing moves when the number comes.
+fn free_space(st: &State) -> (Disk, String, String) {
+    disk(st).map_or_else(|| (Disk::default(), "–".into(), bytes(888 << 30)), |d| (d.clone(), bytes(d.free), String::new()))
+}
 /// The graphics card, and what there is to tell about it. Not every one knows its temperature.
 fn gpu(st: &State) -> (Option<&Gpu>, GpuShows) {
     let g = st.stats.gpus.first();
@@ -778,10 +782,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             (g, _) => busy(f, form, CARD, g.map(|g| g.load), st.gpu.of(g.map_or(0, |g| g.id))),
         },
         Island::Disk => {
-            // Not read yet is not full. The room is kept, so that nothing moves when the number comes.
-            let (d, read) = disk(st).map_or_else(|| (Disk::default(), false), |d| (d, true));
+            let (d, free, like) = free_space(st);
             let v = if d.total > 0 { 1.0 - part(d.free, d.total) } else { 0.0 };
-            let (free, like) = if read { (bytes(d.free), String::new()) } else { ("–".into(), bytes(888 << 30)) };
             match st.cfg.bar.disk {
                 DiskShows::Free if form != Meters::Full => short(f, form, g::DISK, v, &free, &like),
                 DiskShows::Activity if form != Meters::Full => short(f, form, g::DISK, d.busy, &percent(d.busy), &percent(1.0)),
@@ -1850,6 +1852,13 @@ mod tests {
         assert_eq!(says(""), ["A: 4 GB free", "A: 50% active"]);
         assert_eq!(says("D"), ["D: 60 GB free", "D: 25% active"]);
         assert_eq!(says("all"), ["64 GB free", "50% active"]);
+        let mut free = |disks| {
+            st.stats.disks = disks;
+            let (_, says, room) = free_space(&st);
+            (says, room)
+        };
+        assert_eq!(free(vec![]), ("–".to_string(), "888 GB".to_string()), "nobody has looked yet");
+        assert_eq!(free(vec![one('A', 0, 0.0)]), ("0 KB".to_string(), String::new()), "this one is full");
     }
 
     #[test]

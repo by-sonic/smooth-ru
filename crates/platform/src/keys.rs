@@ -124,6 +124,8 @@ struct Machine {
     typed: Option<u32>,
     /// Keys whose press never got to Windows.
     eaten: [bool; 256],
+    /// The key whose press the other programs have seen although we kept it, or 0. They wait for its release.
+    owed: u16,
 }
 impl Default for Machine {
     fn default() -> Self {
@@ -147,6 +149,7 @@ impl Default for Machine {
             down: [false; 256],
             typed: None,
             eaten: [false; 256],
+            owed: 0,
         }
     }
 }
@@ -191,6 +194,18 @@ struct Held {
 }
 
 impl Machine {
+    /// Whether another program may be keeping back an Alt that we have seen and Windows has not, to send it along with this key.
+    /// PowerToys does that for its Grab And Move. The key would then be the Alt+Tab of Windows, and the next one ours.
+    fn alt_kept_back(&self, vk: u16, down: bool, h: Held, on: &On) -> bool {
+        down && self.alt && !h.alt && !on.switching && (VIRTUAL_KEY(vk) == VK_TAB && on.alt_tab || on.above_tab)
+    }
+    /// `passed`: the others have already seen this press. Returns whether they have to hear of this event, even if we keep it.
+    fn owes(&mut self, vk: u16, down: bool, passed: bool) -> bool {
+        if passed {
+            self.owed = vk;
+        }
+        !down && self.owed == vk && std::mem::take(&mut self.owed) != 0
+    }
     /// Some releases never arrive: after Win+L they go to the lock screen, and a program
     /// running as administrator keeps its keys to itself. Without this the letters typed next
     /// would be taken for shortcuts.
@@ -583,6 +598,7 @@ pub fn pasting_by_hand() -> bool {
 
 unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
+        let mut passed = None;
         if code == HC_ACTION as i32 {
             let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
             if k.dwExtraInfo == OURS && k.vkCode as u16 == NOTHING.0 {
@@ -625,7 +641,16 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         STATE.with_borrow(|(_, post)| post.iter().for_each(|p| p(Key::Lock(v == VK_NUMLOCK, !was))));
                     }
                 }
-                let h = Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) };
+                let modifiers = || Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) };
+                let mut h = modifiers();
+                if STATE.with_borrow(|(m, _)| m.alt_kept_back(vk, down, h, &on)) {
+                    // The others first. Whoever keeps Alt back sends it now, and that comes to us and to Windows before this returns.
+                    let kept = CallNextHookEx(None, code, w, l);
+                    if kept.0 != 0 {
+                        return kept;
+                    }
+                    (passed, h) = (Some(kept), modifiers());
+                }
                 let language = LANGUAGE.load(Relaxed);
                 if language > 0 && may_change_language(vk, down, h, language > 1) {
                     STATE.with_borrow(|(_, post)| post.iter().for_each(|p| p(Key::Language)));
@@ -666,12 +691,16 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         }
                     });
                 }
+                let owes = STATE.with_borrow_mut(|(m, _)| m.owes(vk, down, passed.is_some()));
                 if v.swallow {
+                    if owes {
+                        CallNextHookEx(None, code, w, l);
+                    }
                     return LRESULT(1);
                 }
             }
         }
-        CallNextHookEx(None, code, w, l)
+        passed.unwrap_or_else(|| CallNextHookEx(None, code, w, l))
     }
 }
 
@@ -1230,6 +1259,42 @@ mod tests {
         unsafe { UnhookWindowsHookEx(before).unwrap() };
         assert!(mask_key() && !REFUSED.load(Relaxed));
         unsafe { UnhookWindowsHookEx(ours).unwrap() };
+    }
+    /// Grab And Move of PowerToys: Alt goes to us, but not to Windows, until the next key.
+    #[test]
+    fn an_alt_that_comes_only_with_the_next_key() {
+        let none = Held { win: false, alt: false, shift: false, ctrl: false };
+        let above = On { above_tab: true, ..ALL };
+        for (key, on, says) in [(TAB, &ALL, Key::Switch(false)), (VK_OEM_3.0, &above, Key::SwitchApp(false))] {
+            let mut m = Machine::default();
+            m.agree(ALT, none, 1000);
+            assert!(!m.alt_kept_back(ALT, true, none, on), "Alt itself is nobody's business");
+            m.step(ALT, true, on, 1000, false);
+            assert!(m.alt_kept_back(key, true, none, on));
+            assert!(!m.alt_kept_back(key, true, Held { alt: true, ..none }, on), "as always");
+            assert!(!m.alt_kept_back(key, false, none, on) && !m.alt_kept_back(0x41, true, none, &ALL));
+            // The other program was asked, and has sent the Alt it kept.
+            m.agree(ALT, none, 3000);
+            m.step(ALT, true, on, 3000, true);
+            m.agree(key, Held { alt: true, ..none }, 3000);
+            assert_eq!(m.step(key, true, on, 3000, false), Verdict { swallow: true, mask: false, key: Some(says) });
+            // It has seen the key go down once, and hears once that it came up.
+            assert!(!m.owes(key, true, true) && !m.owes(key, true, false) && !m.owes(0x41, false, false));
+            assert!(m.owes(key, false, false));
+            assert!(!m.owes(key, true, false) && !m.owes(key, false, false));
+        }
+        // Nobody sent it: Alt was let go where we could not see it, and Tab is only Tab.
+        let mut m = Machine::default();
+        m.step(ALT, true, &ALL, 1000, false);
+        assert!(m.alt_kept_back(TAB, true, none, &ALL));
+        m.agree(TAB, none, 9000);
+        assert_eq!(m.step(TAB, true, &ALL, 9000, false), Verdict::default());
+        m.agree(TAB, none, 9050);
+        assert_eq!(m.step(TAB, false, &ALL, 9050, false), Verdict::default());
+        assert!(!m.alt_kept_back(TAB, true, none, &ALL));
+        // Who leaves Alt+Tab to Windows gets that of Windows.
+        m.step(ALT, true, &ALL, 9100, false);
+        assert!(!m.alt_kept_back(TAB, true, none, &On { alt_tab: false, ..ALL }));
     }
     /// Alt and a click on a program that runs as administrator: nobody tells us that Alt is let go. In front of it Alt+Tab is that
     /// of Windows, and only its second Tab gets to us.

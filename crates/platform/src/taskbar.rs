@@ -210,9 +210,30 @@ fn clear_all() {
     for h in explorer_bars() {
         cover_one(h);
         clear(h);
-        if is_clear(h) && !unsafe { IsWindowVisible(h) }.as_bool() {
+        if is_clear(h) && !unsafe { IsWindowVisible(h) }.as_bool() && once_more(crate::util::id(h)) {
             let _ = unsafe { ShowWindowAsync(h, SW_SHOWNA) };
         }
+    }
+}
+/// The taskbars we have shown: when for the last time, and how often in a row.
+static SHOWN: Mutex<Vec<(isize, Instant, u32)>> = Mutex::new(vec![]);
+/// How often Explorer may hide one right after we have shown it.
+const INSISTS: u32 = 3;
+/// Whether to show this taskbar, which nobody sees anyway. Next to the bar of another program Explorer may hide it every time.
+/// Each round changes the room for windows, and everything maximised jumps, for as long as somebody insists.
+fn once_more(h: isize) -> bool {
+    let mut all = SHOWN.lock().unwrap();
+    let last = all.iter().position(|s| s.0 == h).map(|i| all.swap_remove(i));
+    let (yes, times) = insist(last.map(|(_, at, n)| (at.elapsed(), n)));
+    all.push((h, if yes { Instant::now() } else { last.map_or_else(Instant::now, |s| s.1) }, times));
+    yes
+}
+/// `last`: how long ago it was shown, and how often in a row. Returns whether to show it, and how often that is now.
+fn insist(last: Option<(Duration, u32)>) -> (bool, u32) {
+    match last {
+        Some((_, n)) if n >= INSISTS => (false, n),
+        Some((ago, n)) if ago < Duration::from_secs(10) => (true, n + 1),
+        _ => (true, 1),
     }
 }
 /// Not waiting: if Explorer hangs, the bar must not hang with it.
@@ -497,6 +518,20 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert!(!calm(Duration::from_secs(600)), "only just");
+    }
+    /// Another program has a bar of its own, and Explorer hides the taskbar whenever that changes the room for windows.
+    #[test]
+    fn explorer_has_the_last_word() {
+        let (mut last, mut shown) = (None, 0);
+        for _ in 0..100 {
+            let (yes, n) = insist(last);
+            shown += yes as u32;
+            last = Some((Duration::from_millis(900), n));
+        }
+        assert_eq!(shown, INSISTS);
+        assert_eq!(insist(Some((Duration::from_secs(3600), INSISTS))), (false, INSISTS), "it would only start again");
+        assert_eq!(insist(Some((Duration::from_secs(60), 1))), (true, 1), "now and then is no quarrel");
+        assert!(once_more(-7) && once_more(-7) && once_more(-7) && !once_more(-7) && once_more(-8), "each for itself");
     }
     #[test]
     fn a_window_made_clear_can_be_put_back() {
