@@ -141,6 +141,11 @@ impl Request {
             0
         }
     }
+    fn has_balloon(&self) -> bool {
+        // Some programs probe the tray with text but no icon. A number alone
+        // only means something together with the window that owns it.
+        self.what <= MODIFY && self.flags & NIF_INFO.0 != 0 && !self.info.is_empty() && (self.hwnd != 0 || self.named() != 0)
+    }
 }
 fn parse(b: &[u8]) -> Option<Request> {
     let u = |at: usize| b.get(at..at + 4).map(|x| u32::from_le_bytes(x.try_into().unwrap()));
@@ -985,7 +990,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         }
                         None => {}
                     }
-                    if r.what <= MODIFY && r.flags & NIF_INFO.0 != 0 && !r.info.is_empty() {
+                    if r.has_balloon() {
                         let icon = host.icons.iter().find(|i| i.matches(r.named(), r.hwnd, r.uid)).cloned();
                         // Without a window, it is the one that came with the icon.
                         let hwnd = if r.hwnd != 0 { r.hwnd } else { icon.as_ref().map_or(0, |i| i.hwnd) };
@@ -1386,6 +1391,22 @@ mod tests {
             b[8 + 24 + i * 2..][..2].copy_from_slice(&u.to_le_bytes());
         }
         b
+    }
+    #[test]
+    fn a_balloon_must_identify_a_tray_icon() {
+        let mut b = wire(MODIFY, 7, NIF_INFO.0, "");
+        b[296] = b'b';
+        b[812] = b'a';
+        assert!(parse(&b).unwrap().has_balloon(), "a real icon may have the same short text");
+        b[12..16].fill(0);
+        b[24..28].fill(0);
+        assert!(!parse(&b).unwrap().has_balloon(), "a number without an owner identifies no icon");
+        b[944] = 1;
+        assert!(!parse(&b).unwrap().has_balloon(), "an unused GUID field can contain anything");
+        b[20..24].copy_from_slice(&(NIF_INFO.0 | NIF_GUID.0).to_le_bytes());
+        assert!(parse(&b).unwrap().has_balloon(), "a GUID by itself can identify the icon");
+        b[296] = 0;
+        assert!(!parse(&b).unwrap().has_balloon(), "an empty message withdraws a balloon");
     }
     #[test]
     fn life_of_an_icon() {
