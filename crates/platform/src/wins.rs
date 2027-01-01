@@ -1,6 +1,6 @@
 //! Open windows: which there are, whose they are, and what can be done with them.
 use crate::image::{self, Pixels};
-use crate::util::{file_stem, hwnd, id, process_path, reg_keys, reg_text, reg_u32, text};
+use crate::util::{file_stem, hwnd, id, process_path, reg_keys, reg_text, reg_u32, text, Question};
 use crate::Post;
 use smooth_core::config::Profile;
 use smooth_core::layout::{follow_room, land, Sides};
@@ -9,7 +9,7 @@ use smooth_core::{rect, Rect};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -843,13 +843,20 @@ pub fn shell_overlay(h: isize) -> bool {
     }
 }
 
+/// Whether Windows would show notifications now, or why not. It asks the taskbar, which is our tray, and that asks Explorer.
+/// While Explorer is busy, the bar must not stand still with it.
+fn notification_state() -> QUERY_USER_NOTIFICATION_STATE {
+    static STATE: OnceLock<Question<QUERY_USER_NOTIFICATION_STATE>> = OnceLock::new();
+    let ask = || unsafe { SHQueryUserNotificationState() }.unwrap_or(QUNS_ACCEPTS_NOTIFICATIONS);
+    STATE.get_or_init(|| Question::new("notification state", QUNS_ACCEPTS_NOTIFICATIONS, Duration::from_secs(5), ask)).ask(Duration::from_millis(50))
+}
 /// Windows itself says a full-screen game is running.
 pub fn game_running() -> bool {
-    unsafe { SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN) }
+    notification_state() == QUNS_RUNNING_D3D_FULL_SCREEN
 }
 /// Did somebody tell Windows that this is a presentation?
 pub fn presenting() -> bool {
-    unsafe { SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_PRESENTATION_MODE) }
+    notification_state() == QUNS_PRESENTATION_MODE
 }
 /// Says whether Windows is in Xbox mode, the full screen experience for games: now, and whenever that changes.
 /// Says nothing on a Windows that does not have it.

@@ -4,8 +4,9 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::core::*;
 use windows::Win32::Devices::Display::*;
 use windows::Win32::Foundation::*;
@@ -633,6 +634,51 @@ pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// Something that is mostly known at once, but can also take seconds. Another thread finds it out: who asks waits for it a
+/// moment, and then goes on with what it was before.
+pub struct Question<T> {
+    ask: SyncSender<()>,
+    last: Arc<(Mutex<Last<T>>, Condvar)>,
+    /// What is so while nobody knows better.
+    usual: T,
+    /// An older answer says nothing about now.
+    lasts: Duration,
+}
+struct Last<T> {
+    answer: T,
+    at: Instant,
+    /// The next one is on its way.
+    asked: bool,
+}
+impl<T: Copy + Send + 'static> Question<T> {
+    pub fn new(name: &str, usual: T, lasts: Duration, find: impl Fn() -> T + Send + 'static) -> Self {
+        let (ask, asked) = sync_channel(1);
+        let last = Arc::new((Mutex::new(Last { answer: usual, at: Instant::now(), asked: false }), Condvar::new()));
+        let to = last.clone();
+        thread(name, move || {
+            for () in asked {
+                let answer = find();
+                *to.0.lock().unwrap() = Last { answer, at: Instant::now(), asked: false };
+                to.1.notify_all();
+            }
+        });
+        Self { ask, last, usual, lasts }
+    }
+    pub fn ask(&self, patience: Duration) -> T {
+        let mut last = self.last.0.lock().unwrap();
+        // Once is enough to wait for the same answer.
+        if !last.asked {
+            if last.at.elapsed() >= self.lasts {
+                last.answer = self.usual;
+            }
+            last.asked = true;
+            let _ = self.ask.try_send(());
+            last = self.last.1.wait_timeout_while(last, patience, |l| l.asked).unwrap().0;
+        }
+        last.answer
+    }
+}
+
 /// Ends the program, here and now, without the goodbyes of the libraries: after a panic nobody knows what state they are in.
 pub fn end_process(code: u32) -> ! {
     unsafe {
@@ -883,6 +929,28 @@ pub fn give_back() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_slow_answer_keeps_nobody_waiting() {
+        use std::time::Duration;
+        let (moment, long) = (Duration::from_millis(10), Duration::from_secs(60));
+        let question = |lasts| {
+            let (say, answers) = std::sync::mpsc::channel();
+            (say, super::Question::new("question", 0, lasts, move || answers.recv().unwrap_or(-1)))
+        };
+        let (say, q) = question(long);
+        assert_eq!(q.ask(moment), 0, "nothing is known yet");
+        // Nobody waits twice, however patient.
+        assert_eq!(q.ask(long), 0);
+        (1..=2).for_each(|n| say.send(n).unwrap());
+        // The first answer belongs to the question from before.
+        while q.ask(long) != 2 {
+            std::thread::yield_now();
+        }
+        assert_eq!(q.ask(moment), 2, "the last one counts until there is another");
+        let (say, q) = question(Duration::ZERO);
+        say.send(1).unwrap();
+        assert_eq!([q.ask(long), q.ask(moment)], [1, 0], "but not for ever");
+    }
     #[test]
     fn no_whole_drive_goes_to_the_recycle_bin() {
         assert!([r"C:\a.txt", r"D:\Old things\", r"\\server\share\a.txt"].iter().all(|f| super::can_go(f)));
