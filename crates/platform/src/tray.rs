@@ -727,17 +727,21 @@ fn appbar_needs_remarshal(cb_data: u32, msg: &AppBarMsg) -> bool {
 }
 
 /// Explorer's taskbar is set to hide itself while ours is there, but it never comes back at the edge. Told that it waits
-/// there, Windows Terminal leaves a gap for it when maximised. Bars of other programs that hide are a different matter.
+/// there, Windows Terminal leaves a gap for it when maximised, and so does Chromium, which asks for the state as well.
 unsafe fn answer_appbar(w: WPARAM, c: &COPYDATASTRUCT) -> LRESULT {
     let answer = unsafe { forward_appbar(w, c) };
-    let about_hiding = !c.lpData.is_null() && c.cbData as usize == size_of::<AppBarMsg>() && {
-        let msg = unsafe { std::ptr::read_unaligned(c.lpData as *const AppBarMsg) };
-        matches!(msg.message, ABM_GETAUTOHIDEBAR | ABM_GETAUTOHIDEBAREX)
-    };
-    if about_hiding && answer.0 != 0 && crate::taskbar::hidden() && names(answer, &crate::taskbar::explorer_bars()) {
-        return LRESULT(0);
+    if answer.0 == 0 || c.lpData.is_null() || c.cbData as usize != size_of::<AppBarMsg>() || !crate::taskbar::hidden() {
+        return answer;
     }
-    answer
+    told(&unsafe { std::ptr::read_unaligned(c.lpData as *const AppBarMsg) }, answer, crate::taskbar::explorer_bars)
+}
+/// The answer of Explorer without its hidden taskbar. Bars of other programs that hide are a different matter.
+fn told(msg: &AppBarMsg, answer: LRESULT, bars: impl Fn() -> Vec<HWND>) -> LRESULT {
+    match msg.message {
+        ABM_GETAUTOHIDEBAR | ABM_GETAUTOHIDEBAREX if names(answer, &bars()) => LRESULT(0),
+        ABM_GETSTATE if msg.data.param != crate::taskbar::OURSELVES as i64 => LRESULT(answer.0 & !(ABS_AUTOHIDE as isize)),
+        _ => answer,
+    }
 }
 /// Is a window among these? Only the lower half of a handle counts, and an answer may bring no more along.
 fn names(answer: LRESULT, bars: &[HWND]) -> bool {
@@ -1094,6 +1098,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     }
                 }
                 call(ask);
+                if back {
+                    // Until now Explorer has answered for its taskbar itself.
+                    crate::taskbar::look_again();
+                }
                 LRESULT(0)
             }
             WM_CLOSE => {
@@ -1173,6 +1181,8 @@ pub fn start(post: Post<Event>) {
         let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
         // And for their badges. Some set them again when they hear of a new button, others wait until theirs changes.
         let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarButtonCreated")), WPARAM(0), LPARAM(0));
+        // What is maximised may have asked Explorer already.
+        crate::taskbar::look_again();
         SetTimer(Some(h), CALL, CALLS[0] * 1000, None);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
@@ -1687,6 +1697,18 @@ mod tests {
         assert!(names(LRESULT(0x8000_0100), &bars), "without the sign");
         assert!(!names(LRESULT(0x1_04D3), &bars), "the bar of another program");
         assert!(!names(LRESULT(0x1_04D2), &[]));
+    }
+    #[test]
+    fn nobody_leaves_room_for_the_hidden_taskbar() {
+        let asks = |message, param, answer| {
+            let data = AppBarDataV2 { size: 40, hwnd: 0, callback: 0, edge: 3, rect: RECT::default(), param };
+            told(&AppBarMsg { data, message, _pad0: 0, shared: 0, source_pid: 42, _pad1: 0 }, LRESULT(answer), || vec![hwnd(0x1_04D2)]).0
+        };
+        let (hides, both) = (ABS_AUTOHIDE as isize, (ABS_AUTOHIDE | ABS_ALWAYSONTOP) as isize);
+        assert_eq!([asks(ABM_GETSTATE, 0, hides), asks(ABM_GETSTATE, 0, both)], [0, ABS_ALWAYSONTOP as isize]);
+        assert_eq!(asks(ABM_GETSTATE, crate::taskbar::OURSELVES as i64, hides), hides, "we have to know");
+        assert_eq!([asks(ABM_GETAUTOHIDEBAR, 0, 0x1_04D2), asks(ABM_GETAUTOHIDEBAREX, 0, 0x1_04D3)], [0, 0x1_04D3]);
+        assert_eq!(asks(ABM_GETTASKBARPOS, 0, 1), 1);
     }
     #[test]
     fn appbar_wire_layout_matches_windows() {

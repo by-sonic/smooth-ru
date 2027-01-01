@@ -111,8 +111,24 @@ pub fn run_dialog() -> bool {
 fn data(h: HWND) -> APPBARDATA {
     APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: h, ..Default::default() }
 }
+/// The question goes through our own tray host, which hides the truth from everybody else. This shows it who asks.
+pub const OURSELVES: isize = 0x536D_6F6F;
 fn state() -> u32 {
-    unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) as u32 }
+    let mut d = data(HWND::default());
+    d.lParam = LPARAM(OURSELVES);
+    unsafe { SHAppBarMessage(ABM_GETSTATE, &mut d) as u32 }
+}
+/// A window that is maximised already does not ask by itself whether the taskbar still waits at the edge. To work out its
+/// frame anew it has to.
+pub fn look_again() {
+    let flags = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+    for h in crate::wins::all() {
+        unsafe {
+            if IsZoomed(h).as_bool() {
+                let _ = SetWindowPos(h, None, 0, 0, 0, 0, flags);
+            }
+        }
+    }
 }
 /// The same as Explorer keeps it for its next start. While it is only just starting it does not answer yet.
 fn kept_state() -> u32 {
@@ -345,9 +361,14 @@ pub fn restore() {
     };
     show();
     bars.iter().for_each(|h| solid(*h));
-    set_state(t.trim().parse().unwrap_or(ABS_ALWAYSONTOP));
+    let state = t.trim().parse().unwrap_or(ABS_ALWAYSONTOP);
+    set_state(state);
     // Not before Explorer has answered. If it never does, there still is something for the guard to go by.
     let _ = std::fs::remove_file(note());
+    if state & ABS_AUTOHIDE != 0 {
+        // It hid itself before, too, so the room is the same, but now it does wait at the edge.
+        look_again();
+    }
     // Another copy that is still running may have hidden it in the meantime.
     show();
 }
