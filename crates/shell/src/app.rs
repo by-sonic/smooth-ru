@@ -377,6 +377,8 @@ pub struct App {
     pub soft: bool,
     /// What happens now is about the settings, so it may close them. Nothing else does.
     pub about_settings: bool,
+    /// The settings had the keyboard when something was opened above them, and get it back.
+    lent: bool,
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
     active: bool,
@@ -609,6 +611,7 @@ impl App {
             focus_name: String::new(),
             soft: false,
             about_settings: false,
+            lent: false,
             before: 0,
             passing: None,
             active: false,
@@ -3172,8 +3175,10 @@ impl App {
         if !self.run.hands_off && (!switcher || self.game || wins::fullscreen(wins::foreground()).is_some() || win::cursor_confined()) {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
                 let front = wins::foreground();
+                let ours = self.screens.iter().any(|s| s.input == front);
+                self.lent = self.shown.behind.is_some() && ours;
                 if front != h {
-                    if !self.screens.iter().any(|s| s.input == front) {
+                    if !ours {
                         self.before = front;
                     }
                     win::focus(h);
@@ -3406,7 +3411,9 @@ impl App {
         self.switch_cursor = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
-        if back {
+        // It stays with the settings if it was there, so that the next Esc is for them.
+        let lent = std::mem::take(&mut self.lent) && self.shown.panel.is_some();
+        if back && !lent {
             self.hand_back();
         }
         // The settings may still have the keyboard, and give it back later.
