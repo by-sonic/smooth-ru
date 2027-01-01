@@ -46,6 +46,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 fn into_second() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis() as u64)
 }
+/// Home has its own clock even when the status island is out of sight.
+fn clock_ticks(cfg: &Config, status_visible: bool, home_visible: bool) -> bool {
+    cfg.status.seconds && (home_visible || status_visible && cfg.status.shows(Symbol::Clock))
+}
 /// Milliseconds until the computer is measured again; `None` when nobody would see it. `looks`: how often it was since somebody could see it.
 fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u64> {
     match () {
@@ -65,7 +69,7 @@ fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u
 pub enum Tick {
     Minute,
     Second,
-    /// The next second on the clock of the bar.
+    /// The next second on the bar or in Home.
     Clock,
     Stats,
     /// Somebody is back who has not seen what the pill said.
@@ -923,7 +927,7 @@ impl App {
                 let _ = self.to.stats.send(None);
             }
         }
-        if !(self.st.cfg.status.seconds && self.st.cfg.status.shows(Symbol::Clock) && self.shows(|i| i == Island::Status)) {
+        if !clock_ticks(&self.st.cfg, self.shows(|i| i == Island::Status), self.visible && self.panel() == Some(&What::Home)) {
             self.cancel(Tick::Clock);
         } else if !self.waiting(Tick::Clock) {
             self.after(Tick::Clock, 0);
@@ -4314,6 +4318,22 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_visible_clock_needs_seconds() {
+        let mut cfg = Config::default();
+        cfg.status.seconds = false;
+        assert!(!clock_ticks(&cfg, true, true));
+        cfg.status.seconds = true;
+        assert!(!clock_ticks(&cfg, false, false));
+        assert!(clock_ticks(&cfg, true, false));
+        assert!(clock_ticks(&cfg, false, true));
+        cfg.status.show(Symbol::Clock, false);
+        assert!(!clock_ticks(&cfg, true, false));
+        assert!(clock_ticks(&cfg, true, true));
+        assert_ne!(views::topics(&What::Home) & topic::SECOND, 0);
+        assert_eq!(views::topics(&What::Calendar) & topic::SECOND, 0);
+    }
 
     #[test]
     fn a_bar_next_to_a_game_is_still_measured() {
