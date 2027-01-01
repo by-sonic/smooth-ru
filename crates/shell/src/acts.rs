@@ -521,7 +521,11 @@ impl App {
             Act::NoteOpen(id) => {
                 let note = self.st.note(id).cloned();
                 // After a while of focus: to the break that has begun, and to what came in the meantime.
-                let home = self.st.toast.as_ref().is_some_and(|t| t.note.id == id && t.to == To::Timer(true));
+                let missed = self.st.toast.as_ref().is_some_and(|t| t.note.id == id && t.to == To::Notes);
+                let home = missed || self.st.toast.as_ref().is_some_and(|t| t.note.id == id && t.to == To::Timer(true));
+                if missed {
+                    (self.st.tab, self.st.toast) = (Tab::Notes, None);
+                }
                 self.dismiss(id);
                 match note {
                     _ if home => self.open(What::Home, Some(at.monitor), None),

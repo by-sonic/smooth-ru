@@ -68,6 +68,8 @@ pub enum Tick {
     /// The next second on the clock of the bar.
     Clock,
     Stats,
+    /// Somebody is back who has not seen what the pill said.
+    Meanwhile,
     /// Something the pill shows has run out.
     Pill,
     /// The pause was more than the gap between two songs.
@@ -392,6 +394,8 @@ pub struct App {
     at_corner: smooth_core::corners::Corners,
     /// Screens came or went while nobody could see any.
     missed: bool,
+    /// What the pill has said meanwhile.
+    meanwhile: crate::meanwhile::Meanwhile,
     /// How many of `WAKES` are still to come.
     wakes: usize,
     /// How often the computer was measured since the numbers came into view.
@@ -611,6 +615,7 @@ impl App {
             rooms: taskbar::Rooms::now(),
             visible: true,
             missed: false,
+            meanwhile: Default::default(),
             at_corner: Default::default(),
             wakes: 0,
             looks: 0,
@@ -1034,6 +1039,7 @@ impl App {
                     self.event(Ev::Visible(true));
                 }
                 self.expire_clips();
+                self.tell_meanwhile();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20 - into_second());
             }
             Tick::Clock => {
@@ -1088,8 +1094,12 @@ impl App {
                 if let (Some(t), Some((_, Slot::Note, _))) = (&mut self.st.toast, self.hover) {
                     t.until = t.until.max(now + Duration::from_secs(1));
                 }
-                if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
-                    self.st.toast = None;
+                if let Some(t) = self.st.toast.take_if(|t| t.until <= now) {
+                    if self.away() {
+                        self.meanwhile.keep(t);
+                    } else {
+                        self.tell_meanwhile();
+                    }
                 }
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
@@ -1140,6 +1150,15 @@ impl App {
                 self.after(Tick::Look, self.pause());
             }
             Tick::Cover => taskbar::cover_again(),
+            Tick::Meanwhile => {
+                // What is there now was perhaps said before anybody could see it, and gets its whole time.
+                let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+                if let Some(t) = &mut self.st.toast {
+                    t.until = t.until.max(Instant::now() + secs);
+                    self.dirty |= topic::NOTES;
+                }
+                self.tell_meanwhile();
+            }
             Tick::Bars => self.look_for_explorer(),
             Tick::Tip => self.show_tip(),
             Tick::Corners => self.corners(),
@@ -1445,6 +1464,8 @@ impl App {
                 self.look_at_keyboard();
                 self.dirty |= topic::CLOCK;
                 if on {
+                    // When the bar stands again, and the eyes are on it.
+                    self.later(Tick::Meanwhile, 900);
                     // At once, for whoever is waiting. And again, as some screens take their time.
                     self.wakes = WAKES.len();
                     if std::mem::take(&mut self.missed) {
@@ -3501,9 +3522,43 @@ impl App {
             }
         }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
-            self.st.told_on = self.teller();
-            self.dirty |= topic::NOTES;
+            self.show_toast(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
+        }
+    }
+    fn show_toast(&mut self, t: Toast) {
+        if let Some(old) = self.st.toast.replace(t).filter(|_| self.away()) {
+            self.meanwhile.keep(old);
+        }
+        self.st.told_on = self.teller();
+        self.dirty |= topic::NOTES;
+    }
+    /// Can nobody see what we say?
+    fn away(&self) -> bool {
+        !self.run.hands_off && (!self.visible && !util::remote() || util::locked())
+    }
+    /// Somebody is back: tell what the pill has said to an empty room. One after the other.
+    fn tell_meanwhile(&mut self) {
+        if self.meanwhile.is_empty() || self.st.toast.is_some() || self.away() {
+            return;
+        }
+        let late = self.st.cfg.home.remind_minutes * 60 + 300;
+        let st = &self.st;
+        let wanted = st.cfg.alerts.in_pill && !self.quiet();
+        // What is gone from the list was read elsewhere. What a tray icon has said was never on it.
+        let still = |n: &notify::Note| wanted && !st.mutes(n) && (n.id == 0 || st.notes.iter().any(|o| o.id == n.id));
+        let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
+        let mut all = self.meanwhile.next(util::now(), late, still);
+        match all.len() {
+            0 => {}
+            1 => {
+                let t = all.remove(0);
+                let secs = if t.to == To::Sender { secs } else { secs.max(Duration::from_secs(20)) };
+                self.show_toast(Toast { until: Instant::now() + secs, ..t });
+            }
+            _ => {
+                let from = smooth_core::toast::callers(&all.iter().map(|t| t.note.app.as_str()).collect::<Vec<_>>());
+                self.say_long(crate::said("While you were away", "Пока вас не было"), &from, To::Notes);
+            }
         }
     }
     /// Whoever only flashes says nothing, but can be named.
@@ -3576,8 +3631,7 @@ impl App {
             tray: None,
             asks: false,
         };
-        self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
-        self.st.told_on = self.teller();
+        self.show_toast(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
     }

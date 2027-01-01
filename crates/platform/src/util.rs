@@ -773,6 +773,21 @@ pub fn from_ansi(b: &[u8]) -> String {
     String::from_utf16_lossy(&w[..n.max(0) as usize])
 }
 
+/// Is the session locked? Asked and not remembered: if the news that it is open again got lost, it would stay locked for ever.
+pub fn locked() -> bool {
+    use windows::Win32::System::RemoteDesktop::*;
+    unsafe {
+        let (mut p, mut n) = (PWSTR::null(), 0);
+        if WTSQuerySessionInformationW(None, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut p, &mut n).is_err() {
+            return false;
+        }
+        let known = n as usize >= size_of::<WTSINFOEXW>() && !p.is_null();
+        let all = known.then(|| std::ptr::read_unaligned(p.0 as *const WTSINFOEXW));
+        WTSFreeMemory(p.0 as _);
+        all.is_some_and(|i| i.Level == 1 && i.Data.WTSInfoExLevel1.SessionFlags as u32 == WTS_SESSIONSTATE_LOCK)
+    }
+}
+
 /// Whether somebody works on this computer from another one. Its own screen says nothing about what they see.
 pub fn remote() -> bool {
     unsafe { GetSystemMetrics(SM_REMOTESESSION) != 0 }

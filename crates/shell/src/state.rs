@@ -645,6 +645,8 @@ pub enum To {
     Timer(bool),
     /// Something in the calendar, with the address if it is a video call.
     Event(Option<String>),
+    /// What came while nobody was there.
+    Notes,
 }
 
 /// What is known about new versions.

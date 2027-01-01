@@ -16,6 +16,7 @@ mod install;
 mod jobs;
 mod layout;
 mod mac;
+mod meanwhile;
 mod overlay;
 mod papers;
 mod pick;
