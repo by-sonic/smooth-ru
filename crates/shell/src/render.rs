@@ -384,11 +384,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Switcher
         }
         "windows" => What::Windows("Notes".into()),
-        "media-preview" | "media-paused" => {
+        "media-preview" | "media-paused" | "media-tip" | "cover-tip" => {
             let id = "MSEdge";
-            st.players.push(os::media::Player { key: 1, app: id.into(), playing: name == "media-preview", can_play_pause: true, can_prev: true, can_next: true });
+            st.players.push(os::media::Player { key: 1, app: id.into(), playing: name != "media-paused", can_play_pause: true, can_prev: true, can_next: true });
             st.owner.insert(401, id.into());
-            st.wins.push(os::wins::Win { hwnd: 401, title: t("Northern Lights – The Quiet Hours"), aumid: id.into(), exe: String::new(), pid: 1, minimized: true, monitor: 1 });
+            st.wins.push(os::wins::Win { hwnd: 401, title: t("Northern Lights – The Quiet Hours"), aumid: id.into(), exe: String::new(), pid: 1, minimized: name != "media-tip", monitor: 1 });
+            if name.ends_with("-tip") {
+                return Some(vec![What::Windows(id.into()), What::Tip(tr("Next").into())]);
+            }
             What::Windows(id.into())
         }
         "carried" => What::Carried(61),
@@ -1099,6 +1102,8 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
     let mut ctx = Ctx { apps: 10, monitor: 1, w: screen.0, h: screen.1 };
     let edge = st.cfg.bar.edge;
     let (mut all, mut beside) = (vec![], None);
+    let tip = list.get(1).map(|t| (t, views::size(st, sh, ctx, t)));
+    let extra = tip.map_or(0.0, |(_, s)| s.0);
     let (w, h) = match list.first() {
         None => {
             let panel = open.map(|w| Panel { what: w.clone(), monitor: ctx.monitor, from: source(st, sh, ctx, w) });
@@ -1109,7 +1114,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
         }
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
-            (s.0 + 80.0, s.1 + 80.0)
+            (s.0 + 80.0 + extra, s.1 + 80.0)
         }
     };
     let (pw, ph) = ((w * scale) as u32, (h * scale) as u32);
@@ -1147,9 +1152,19 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                 }
             }
             Some(x) => {
-                let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
+                let r = rect(40.0, 40.0, w - 80.0 - extra, h - 80.0);
                 glass(p, st, r, views::radius(st, x, (r.w, r.h)));
-                view(p, st, ctx, x, r, scroll);
+                let out = view(p, st, ctx, x, r, scroll);
+                if let Some((what @ What::Tip(text), size)) = tip {
+                    if let Some(s) = out.spots.iter().find(|s| s.tip.as_ref() == Some(text)) {
+                        let key = s.r.offset(r.x, r.y);
+                        p.fill(key, s.glow.unwrap_or_default(), st.pal.glow);
+                        let usual = layout::above(st, ctx, key, size, 9.0);
+                        let bubble = layout::preview_tip(ctx, r, &out.thumbs, key, usual);
+                        glass(p, st, bubble, views::radius(st, what, size));
+                        view(p, st, ctx, what, bubble, 0.0);
+                    }
+                }
                 if let Some(f) = st.start_folder().filter(|_| *x == What::Start) {
                     let sheet = What::StartFolder(f.id);
                     let (w, h) = views::start::folder_size(st, ctx);

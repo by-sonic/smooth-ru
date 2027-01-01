@@ -340,9 +340,12 @@ impl Machine {
             }
             _ => {}
         }
-        // Together with another key they can be the shortcut of a program, and Windows takes them for the volume if nobody does.
-        let plain = !self.win && !self.alt && !self.shift && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize];
-        if on.volume && plain {
+        // A hotkey utility may send a volume step while Ctrl is still held for its shortcut.
+        // Leave physical Ctrl+volume shortcuts, mute with Ctrl and the other modifiers alone.
+        let no_other = !self.win && !self.alt && !self.shift;
+        let plain = no_other && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize];
+        let forwarded = no_other && injected && matches!(v, VK_VOLUME_UP | VK_VOLUME_DOWN);
+        if on.volume && (plain || forwarded) {
             let k = match v {
                 VK_VOLUME_UP => Some(Key::VolumeUp),
                 VK_VOLUME_DOWN => Some(Key::VolumeDown),
@@ -353,7 +356,6 @@ impl Machine {
                 return Verdict { swallow: true, mask: false, key: (down && !(was && k == Key::Mute)).then_some(k) };
             }
         }
-        let plain = !self.win && !self.alt && !self.shift && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize];
         if v == VK_SPACE && down && was && self.eaten[VK_SPACE.0 as usize] {
             // Held down: the list has not seen it, and must not see it now.
             return Verdict { swallow: true, ..Default::default() };
@@ -773,6 +775,51 @@ mod tests {
     const ALT: u16 = VK_LMENU.0;
     const TAB: u16 = VK_TAB.0;
 
+    #[test]
+    fn a_hotkey_can_send_volume_steps_while_ctrl_is_still_held() {
+        for ctrl in [VK_LCONTROL, VK_RCONTROL] {
+            for (arrow, volume, step) in [(VK_UP, VK_VOLUME_UP, Key::VolumeUp), (VK_DOWN, VK_VOLUME_DOWN, Key::VolumeDown)] {
+                let mut m = Machine::default();
+                // The shortcut itself belongs to the other program. Only the volume key it sends is ours.
+                assert_eq!(m.step(ctrl.0, true, &ALL, 0, false), Verdict::default());
+                for t in [1, 31, 61] {
+                    assert_eq!(m.step(arrow.0, true, &ALL, t, false), Verdict::default());
+                    assert_eq!(m.step(volume.0, true, &ALL, t + 1, true), Verdict { swallow: true, mask: false, key: Some(step) });
+                    assert_eq!(m.step(volume.0, false, &ALL, t + 2, true), Verdict { swallow: true, ..Default::default() });
+                }
+                assert_eq!(m.step(arrow.0, false, &ALL, 70, false), Verdict::default());
+                assert_eq!(m.step(ctrl.0, false, &ALL, 71, false), Verdict::default());
+            }
+        }
+    }
+    #[test]
+    fn a_forwarded_step_keeps_its_release_even_if_ctrl_is_let_go_first() {
+        let mut m = Machine::default();
+        m.step(VK_LCONTROL.0, true, &ALL, 0, false);
+        assert_eq!(m.step(VK_VOLUME_UP.0, true, &ALL, 1, true).key, Some(Key::VolumeUp));
+        assert_eq!(m.step(VK_LCONTROL.0, false, &ALL, 2, false), Verdict::default());
+        assert_eq!(m.step(VK_VOLUME_UP.0, false, &ALL, 3, true), Verdict { swallow: true, ..Default::default() });
+        assert_eq!(m.step(VK_VOLUME_DOWN.0, true, &ALL, 4, false).key, Some(Key::VolumeDown));
+    }
+    #[test]
+    fn other_modified_volume_keys_and_games_are_left_alone() {
+        for (modifier, key) in [(VK_LCONTROL, VK_VOLUME_MUTE), (VK_LSHIFT, VK_VOLUME_UP), (VK_RMENU, VK_VOLUME_DOWN), (VK_LWIN, VK_VOLUME_UP)] {
+            let mut m = Machine::default();
+            m.step(modifier.0, true, &ALL, 0, false);
+            for down in [true, false] {
+                assert_eq!(m.step(key.0, down, &ALL, 1, true), Verdict::default());
+            }
+        }
+        for on in [On { volume: false, ..ALL }, On { volume: false, win_only: true, win: false, ..ALL }] {
+            for k in [VK_VOLUME_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE] {
+                let mut m = Machine::default();
+                m.step(VK_LCONTROL.0, true, &on, 0, false);
+                for down in [true, false] {
+                    assert_eq!(m.step(k.0, down, &on, 1, true), Verdict::default());
+                }
+            }
+        }
+    }
     #[test]
     fn volume_keys_with_another_one_are_left_to_whoever_wants_them() {
         const UP: u16 = VK_VOLUME_UP.0;

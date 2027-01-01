@@ -217,6 +217,24 @@ pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect 
     let off = from.far().max(st.cfg.bar.distance + bar::PILL_H - 3.0) + gap;
     within(ctx, edge.place(screen, Seat { at: from.middle() - len / 2.0, len, off, deep }))
 }
+/// The window manager draws live pictures on top of our bubbles. Put Previous and Next beside their keys,
+/// away from Play. At the edge of the screen go below the keys or above the whole preview.
+pub fn preview_tip(ctx: Ctx, preview: Rect, thumbs: &[(isize, Rect)], key: Rect, usual: Rect) -> Rect {
+    // An album cover is drawn by Smooth itself, so the usual tip is already on top of it.
+    let tip = usual.offset(-preview.x, -preview.y);
+    let covered = thumbs.iter().any(|(_, r)| tip.x < r.right() && r.x < tip.right() && tip.y < r.bottom() && r.y < tip.bottom());
+    if !covered || !preview.contains(key.cx(), key.cy()) {
+        return usual;
+    }
+    let (w, h) = (usual.w, usual.h);
+    let x = if key.cx() < preview.cx() { key.x - GAP - w } else { key.right() + GAP };
+    if x >= MARGIN && x + w <= ctx.w - MARGIN {
+        return rect(x, key.cy() - h / 2.0, w, h);
+    }
+    let below = key.bottom() + GAP;
+    let y = if below + h <= ctx.h - MARGIN { below } else { preview.y - GAP - h };
+    within(ctx, rect(key.cx() - w / 2.0, y, w, h))
+}
 /// A menu at a point: beside the pointer, where one reads on, or next to the bar, never off the screen.
 pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let (edge, screen) = (st.cfg.bar.edge, (ctx.w, ctx.h));

@@ -799,7 +799,16 @@ impl Overlay {
             (&mut self.note, card, (0.5, 0.5)),
             (&mut self.tip, tip, grow),
         ];
+        // The popover is drawn before the tip. Use its actual thumbnail list, which can change as a player is minimised.
+        let mut preview: Option<&Surface> = None;
         for (slot, want, anchor) in slots {
+            let rect_of = |p: &Panel| {
+                let r = rect_of(p);
+                match preview {
+                    Some(s) if matches!(p.what, What::Tip(_)) => layout::preview_tip(cx.ctx, s.rect, &s.page.out.thumbs, p.from, r),
+                    _ => r,
+                }
+            };
             match (slot.as_mut(), want) {
                 (Some(s), Some(p)) => {
                     let r = rect_of(&p);
@@ -877,6 +886,9 @@ impl Overlay {
                     self.leaving.push((s, None));
                 }
                 (None, None) => {}
+            }
+            if let Some(s) = slot.as_ref().filter(|s| matches!(s.what, What::Windows(_))) {
+                preview = Some(s);
             }
         }
         note(self.haul(st, motion, shown.cargo.as_ref(), dirty));

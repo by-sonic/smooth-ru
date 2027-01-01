@@ -941,6 +941,36 @@ mod tests {
     }
 
     #[test]
+    fn preview_tips_clear_the_live_pictures_and_transport_keys() {
+        let easel = Easel::new();
+        let mut st = example();
+        st.players[1].can_prev = true;
+        st.players[1].can_next = true;
+        let ctx = Ctx { w: 1366.0, h: 768.0, monitor: 1, apps: 1 };
+        let what = What::Windows("Player".into());
+        let (w, h) = size(&st, ctx, &what);
+        let out = easel.draw(&st, ctx, (w, h), |ui| draw(ui, &what));
+        let keys: Vec<_> = out.spots.iter().filter(|s| matches!(s.act, Act::Media(_))).collect();
+        assert_eq!((out.thumbs.len(), keys.iter().filter(|s| s.tip.is_some()).count()), (1, 2));
+        // The middle of the screen and both lower corners, with room for a long translation.
+        for (x, y) in [(500.0, 400.0), (8.0, 400.0), (ctx.w - w - 8.0, ctx.h - h - 8.0)] {
+            for key in keys.iter().filter(|s| s.tip.is_some()) {
+                let (preview, key) = (rect(x, y, w, h), key.r.offset(x, y));
+                let usual = crate::layout::above(&st, ctx, key, (160.0, 30.0), 9.0);
+                assert_eq!(crate::layout::preview_tip(ctx, preview, &[], key, usual), usual, "album cover");
+                let tip = crate::layout::preview_tip(ctx, preview, &out.thumbs, key, usual);
+                assert_ne!(tip, usual);
+                assert_eq!(crate::layout::preview_tip(ctx, preview, &out.thumbs, key, tip), tip, "already clear");
+                assert!(tip.x >= 0.0 && tip.right() <= ctx.w && tip.y >= 0.0 && tip.bottom() <= ctx.h);
+                for r in out.thumbs.iter().map(|t| t.1).chain(keys.iter().map(|s| s.r)) {
+                    let r = r.offset(x, y);
+                    assert!(tip.x >= r.right() || tip.right() <= r.x || tip.y >= r.bottom() || tip.bottom() <= r.y, "{tip:?} over {r:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn minimized_windows_have_a_picture_too_unless_they_play() {
         use windows::Win32::System::WinRT::*;
         // The compositor wants one on its thread.
