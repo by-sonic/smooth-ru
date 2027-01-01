@@ -34,7 +34,10 @@ pub struct At {
 /// Open an address, a file or a program, or what stands in for it. Takes a while, so call it on its own thread.
 pub fn launch(tools: &Tools, target: &str) {
     vault::lend(target);
-    if let Some((t, words)) = Tool::of(target, std::path::Path::new(target).is_dir()) {
+    // Only Explorer knows the names Windows has for its folders.
+    let place = Some(target).filter(|t| t.starts_with("shell:") && tools.chosen(Tool::Files).is_some()).and_then(util::place);
+    let at = place.as_deref().unwrap_or(target);
+    if let Some((t, words)) = Tool::of(at, std::path::Path::new(at).is_dir()) {
         // One that is gone leaves the work to Windows again.
         if let Some(p) = tools.chosen(t).filter(|p| std::path::Path::new(p).is_file()) {
             util::run(p, &words, false);

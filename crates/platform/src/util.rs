@@ -508,6 +508,12 @@ fn by_explorer(command: &str) -> bool {
     let program = smooth_core::removal::split(command, |p| Path::new(p).is_file()).0.to_lowercase();
     program.is_empty() || program.rsplit(['\\', '/']).next() == Some("explorer.exe")
 }
+/// Where a folder is that Windows has a name for, such as `shell:Downloads`. The Recycle Bin and the like are nowhere.
+pub fn place(name: &str) -> Option<String> {
+    let item: IShellItem = unsafe { SHCreateItemFromParsingName(&HSTRING::from(name), None) }.ok()?;
+    let path = take(unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }.ok()?);
+    Path::new(&path).is_dir().then_some(path)
+}
 /// Show a file selected in its folder.
 pub fn reveal(path: &str) {
     run(&explorer(), &format!("/select,\"{path}\""), false);
@@ -855,6 +861,14 @@ mod tests {
     fn programs_of_windows_are_where_they_should_be() {
         for f in ["cmd.exe", "taskmgr.exe", "DisplaySwitch.exe", r"WindowsPowerShell\v1.0\powershell.exe"].map(super::system).into_iter().chain([super::explorer()]) {
             assert!(std::path::Path::new(&f).is_absolute() && std::path::Path::new(&f).is_file(), "{f}");
+        }
+    }
+    #[test]
+    fn a_folder_with_a_name_is_somewhere() {
+        let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+        assert!(super::place("shell:Windows").is_some_and(|p| super::explorer().to_lowercase().starts_with(&p.to_lowercase())));
+        for nowhere in ["shell:RecycleBinFolder", "shell:::{7007ACC7-3202-11D1-AAD2-00805FC1270E}", "shell:no such folder"] {
+            assert_eq!(super::place(nowhere), None, "{nowhere}");
         }
     }
     #[test]
