@@ -50,6 +50,19 @@ impl Carrier {
         scale(&self.visual, start(from.scale), 1.0, on, after)?;
         fade(&self.visual, start(0.0), 1.0, time, after)
     }
+    /// Put it where it is by now, for the reason `Glass::settle` gives.
+    pub fn settle(&self) -> Result<()> {
+        let v = &self.visual;
+        match self.gone.get() {
+            Some(t) if Instant::now() < t => Ok(()),
+            Some(_) => fade(v, None, 0.0, Duration::ZERO, Duration::ZERO),
+            None => {
+                crate::parts::glide(v, 0.0, 0.0, None)?;
+                scale(v, None, 1.0, None, Duration::ZERO)?;
+                fade(v, None, 1.0, Duration::ZERO, Duration::ZERO)
+            }
+        }
+    }
     /// Go there and disappear. `run_up`: see `Motion`.
     pub fn leave(&self, to: Away, on: Option<Spring>, after: Duration, time: Duration, run_up: Option<f32>) -> Result<()> {
         self.gone.set(Some(Instant::now() + after + time));

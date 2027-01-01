@@ -113,6 +113,11 @@ impl Frame {
         }
         Ok(())
     }
+    /// Put it where it was sent, for the reason `Glass::settle` gives.
+    pub fn settle(&self) -> Result<()> {
+        let (Some(r), i) = (self.at(), self.line / 2.0) else { return Ok(()) };
+        Self::parts(r.inset(i, i)).into_iter().try_for_each(|(n, v)| put(&self.geo, n, v))
+    }
     fn shape_to(&self, a: Rect, on: Spring) -> Result<()> {
         Self::parts(a).into_iter().try_for_each(|(n, v)| go(&self.geo, n, None, v, Some(on), Duration::ZERO))
     }
