@@ -637,6 +637,12 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     // Asked when it is let go as well: only a thread that asks is told how the key stands the next time.
                     let was = GetKeyState(v.0 as i32) & 1 != 0;
                     if down && !held(v) {
+                        // The others first: one of them may make another key of it, and then the lock stays as it is.
+                        let kept = CallNextHookEx(None, code, w, l);
+                        if kept.0 != 0 {
+                            return kept;
+                        }
+                        passed = Some(kept);
                         // The key has not done its work yet.
                         STATE.with_borrow(|(_, post)| post.iter().for_each(|p| p(Key::Lock(v == VK_NUMLOCK, !was))));
                     }

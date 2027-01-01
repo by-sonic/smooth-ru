@@ -566,6 +566,55 @@ pub fn foreground(w: HWND) {
     }
 }
 
+/// What Windows hands to every new program of this user, by name.
+fn environment() -> Option<HashMap<String, String>> {
+    use windows::Win32::Security::{TOKEN_DUPLICATE, TOKEN_QUERY};
+    use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
+    unsafe {
+        let (mut token, mut block) = (HANDLE::default(), std::ptr::null_mut());
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &mut token).ok()?;
+        let made = CreateEnvironmentBlock(&mut block, Some(token), false);
+        let _ = CloseHandle(token);
+        made.ok()?;
+        let (mut all, mut at) = (HashMap::new(), block as *const u16);
+        loop {
+            let one = PCWSTR(at);
+            let n = one.len();
+            if n == 0 {
+                break;
+            }
+            // The names that begin with `=` are notes of the command line.
+            if let Some((name, value)) = String::from_utf16_lossy(one.as_wide()).split_once('=').filter(|(name, _)| !name.is_empty()) {
+                all.insert(name.to_string(), value.to_string());
+            }
+            at = at.add(n + 1);
+        }
+        let _ = DestroyEnvironmentBlock(block);
+        Some(all)
+    }
+}
+static GIVEN: std::sync::Mutex<Option<HashMap<String, String>>> = std::sync::Mutex::new(None);
+/// Ask for the environment variables again. What we start gets ours, and those are as old as we are. Called once at the beginning as
+/// well, to know later what has changed: only that is taken over, for some were given to us alone.
+pub fn renew_environment() {
+    let Some(new) = environment() else { return };
+    let mut given = GIVEN.lock().unwrap();
+    if let Some(old) = &*given {
+        for (name, value) in changes(old, &new) {
+            match value {
+                Some(v) => std::env::set_var(name, v),
+                None => std::env::remove_var(name),
+            }
+        }
+    }
+    *given = Some(new);
+}
+/// What is to be set, and what (`None`) is gone.
+fn changes<'a>(old: &'a HashMap<String, String>, new: &'a HashMap<String, String>) -> Vec<(&'a str, Option<&'a str>)> {
+    let set = new.iter().filter(|(n, v)| old.get(*n) != Some(v)).map(|(n, v)| (n.as_str(), Some(v.as_str())));
+    set.chain(old.keys().filter(|n| !new.contains_key(*n)).map(|n| (n.as_str(), None))).collect()
+}
+
 /// Keep the objects of Windows usable for as long as we run. Otherwise they are gone with the last thread that has asked for them, and
 /// whoever still holds one crashes. Once is enough.
 pub fn keep_objects() {
@@ -862,6 +911,16 @@ mod tests {
         for f in ["cmd.exe", "taskmgr.exe", "DisplaySwitch.exe", r"WindowsPowerShell\v1.0\powershell.exe"].map(super::system).into_iter().chain([super::explorer()]) {
             assert!(std::path::Path::new(&f).is_absolute() && std::path::Path::new(&f).is_file(), "{f}");
         }
+    }
+    #[test]
+    fn only_what_has_changed_is_taken_over() {
+        let all = |v: &[(&str, &str)]| v.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect::<std::collections::HashMap<_, _>>();
+        let (old, new) = (all(&[("PATH", r"C:\a"), ("KEPT", "1"), ("GONE", "x")]), all(&[("PATH", r"C:\a;C:\b"), ("KEPT", "1"), ("KEY", "")]));
+        let mut c = super::changes(&old, &new);
+        c.sort();
+        assert_eq!(c, [("GONE", None), ("KEY", Some("")), ("PATH", Some(r"C:\a;C:\b"))]);
+        let now = super::environment().unwrap();
+        assert!(now.iter().any(|(n, v)| n.eq_ignore_ascii_case("SystemRoot") && !v.is_empty()) && now.keys().all(|n| !n.is_empty() && !n.contains('=')));
     }
     #[test]
     fn a_folder_with_a_name_is_somewhere() {

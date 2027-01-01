@@ -365,8 +365,56 @@ pub fn part_of_screen(h: isize) -> Option<[f32; 4]> {
 }
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
-    // Bring its open dialog, if there is one.
-    crate::util::foreground(unsafe { GetLastActivePopup(hwnd(h)) });
+    static TURN: AtomicU32 = AtomicU32::new(0);
+    let before = foreground();
+    crate::util::foreground(speaks_for(hwnd(h)));
+    let turn = TURN.fetch_add(1, Relaxed).wrapping_add(1);
+    // Its program gets to it when it can, so what became of it shows only later.
+    crate::util::thread("front", move || {
+        std::thread::sleep(Duration::from_millis(120));
+        // Whoever has chosen another one meanwhile does not want this one any more.
+        if TURN.load(Relaxed) == turn && exists(h) && !minimized(h) {
+            see_to_it(h, before);
+        }
+    });
+}
+/// The dialog that is open on a window, or the window itself. Some programs keep windows of theirs open that nobody can see, and
+/// the keyboard would get lost there.
+fn speaks_for(w: HWND) -> HWND {
+    let p = unsafe { GetLastActivePopup(w) };
+    let seen = !p.is_invalid() && unsafe { IsWindowVisible(p) }.as_bool() && !cloaked(p);
+    if seen {
+        p
+    } else {
+        w
+    }
+}
+/// `before`: whose keyboard it was. Windows may refuse to hand it over, and it may hand it over without bringing the window out from
+/// behind the one that had it.
+fn see_to_it(h: isize, before: isize) {
+    let whole = |w: isize| unsafe { GetAncestor(hwnd(w), GA_ROOTOWNER) };
+    let (w, now) = (hwnd(h), foreground());
+    if whole(now) == whole(h) {
+        if is_behind(h) {
+            raise(w);
+        }
+    } else if now == before && now != 0 {
+        unsafe { SwitchToThisWindow(w, true) };
+    }
+}
+/// Whether an ordinary window of another program lies over this one. What is above all others is so on purpose.
+fn is_behind(h: isize) -> bool {
+    let (w, own) = (hwnd(h), pid(hwnd(h)));
+    let on_top = |w: HWND| unsafe { GetWindowLongPtrW(w, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    let Some(r) = seen(w).filter(|_| !on_top(w)) else { return false };
+    let over = |o: &HWND| {
+        let other = !on_top(*o) && unsafe { IsWindowVisible(*o) }.as_bool() && !unsafe { IsIconic(*o) }.as_bool() && !cloaked(*o) && pid(*o) != own;
+        other && stays(id(*o)) && seen(*o).is_some_and(|q| meet(r, q))
+    };
+    all().iter().take_while(|o| **o != w).any(over)
+}
+fn meet(a: RECT, b: RECT) -> bool {
+    a.left.max(b.left) < a.right.min(b.right) && a.top.max(b.top) < a.bottom.min(b.bottom)
 }
 
 /// Move what is maximised to the room there is now, for each screen: its number, the old room and the new one. Windows does that by

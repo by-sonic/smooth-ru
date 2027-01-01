@@ -76,6 +76,8 @@ pub enum Ev {
     Plugged,
     /// The clock was set, or taken to another time zone.
     Time,
+    /// Programs that are started from now on get other environment variables.
+    Environment,
     /// Woke up from sleep.
     Resumed,
     /// The screen went on or off, or the session was locked or unlocked.
@@ -372,6 +374,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_SETTINGCHANGE => {
                 LINES.set(None);
                 push(Ev::Settings(w.0 as u32));
+                if l.0 != 0 && w!("Environment").as_wide().iter().chain([&0]).enumerate().all(|(i, c)| *(l.0 as *const u16).add(i) == *c) {
+                    push(Ev::Environment);
+                }
             }
             // Another contrast theme, after the setting itself.
             WM_SYSCOLORCHANGE => push(Ev::Settings(0)),
@@ -587,6 +592,15 @@ fn let_click_take_front(h: HWND) {
     if wanted != takes_front(h) {
         unsafe { SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) ^ WS_EX_NOACTIVATE.0 as i32) };
     }
+}
+/// Put a window back if it is not there any more (`left, top, width, height`). Returns whether it was not.
+pub fn put_back(h: isize, to: (i32, i32, i32, i32)) -> bool {
+    let mut r = RECT::default();
+    let moved = unsafe { GetWindowRect(hwnd(h), &mut r) }.is_ok() && (r.left, r.top, r.right - r.left, r.bottom - r.top) != to;
+    if moved {
+        place(h, to.0, to.1, to.2, to.3);
+    }
+    moved
 }
 /// Move and resize a window without activating or redrawing it.
 pub fn place(h: isize, x: i32, y: i32, w: i32, h_px: i32) {

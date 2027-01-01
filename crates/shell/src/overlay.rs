@@ -1430,6 +1430,13 @@ impl Overlay {
         }
     }
 
+    /// What is drawn and what takes the clicks are two windows. While the session is locked Windows may move or resize either, on
+    /// its own, and the bar would then look one way and answer another.
+    pub fn put_back(&self) -> bool {
+        let (r, i) = (strip_rect(&self.m, self.edge, self.reach), self.input_bounds);
+        let seen = win::put_back(self.show, (r.left, r.top, r.right - r.left, r.bottom - r.top));
+        win::put_back(self.input, (self.m.x + i.0, self.m.y + i.1, i.2, i.3)) | seen
+    }
     fn span(&mut self, deep: i32) {
         if deep != self.reach {
             self.reach = deep;

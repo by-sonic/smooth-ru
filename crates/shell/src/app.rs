@@ -950,7 +950,8 @@ impl App {
         }
         // The second hand: a running timer, or a song that is being looked at.
         let card = self.music_card();
-        let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
+        // Radio and calls have no length, so nothing moves on with them. Every look costs the player and Windows something too.
+        let playing = self.st.track.as_ref().is_some_and(|t| t.playing && t.duration > 0.0 && t.now() < t.duration);
         let running = self.st.timer.as_ref().filter(|t| t.paused.is_none()).map(|t| t.left());
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64;
@@ -1418,6 +1419,7 @@ impl App {
             }
             Ev::Display => self.after(Tick::Display, 400),
             Ev::Plugged => self.after(Tick::Drives, 500),
+            Ev::Environment => util::thread("environment", util::renew_environment),
             // The next minute begins at another time than was thought, and so does everything in the calendar.
             Ev::Time => {
                 self.after(Tick::Minute, 0);
@@ -2385,6 +2387,7 @@ impl App {
                 }
             }
             for s in &mut self.screens {
+                s.put_back();
                 s.check_strip(&self.st);
                 s.settle();
             }
@@ -4234,6 +4237,7 @@ fn taken(covered: &[isize], screen: isize) -> bool {
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run) -> Result<()> {
     util::keep_objects();
+    util::thread("environment", util::renew_environment);
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     // Animations need it for as long as the thread runs.
     let _queue =

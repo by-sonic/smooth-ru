@@ -587,7 +587,7 @@ fn length(say: Say, text: &str) -> Option<i64> {
     if t.contains(':') {
         let parts = t.split(':').map(|p| p.trim().parse::<i64>().ok()).collect::<Option<Vec<_>>>()?;
         let v = match parts[..] {
-            [m, s] => m.checked_mul(60)?.checked_add(s)?,
+            [m, s @ 0..60] => m.checked_mul(60)?.checked_add(s)?,
             [h, m @ 0..60, s @ 0..60] => h.checked_mul(3600)?.checked_add(m * 60 + s)?,
             _ => return None,
         };
@@ -1241,6 +1241,8 @@ mod tests {
             assert_eq!(timer(&format!("timer {text}")), None, "{text}");
         }
         assert_eq!(duration("1h, 30m"), Some(5400));
+        assert_eq!([duration("1:59"), duration("90:00"), duration("90s")], [Some(119), Some(5400), Some(90)]);
+        assert_eq!([duration("1:60"), duration("1:90"), duration("1:00:60")], [None; 3], "no clock counts that far");
         assert_eq!(timer("timer 1.5h"), Some(5400));
         assert_eq!(timer("timer 1:30"), Some(90));
         assert_eq!(timer("مؤقت لمدة 10 دقائق"), Some(600));
