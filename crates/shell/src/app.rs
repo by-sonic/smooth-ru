@@ -3,7 +3,7 @@
 use crate::ask::Audience;
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg};
-use crate::overlay::{floats, in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::overlay::{floats, in_the_middle, stays_open, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::ui::g;
@@ -369,6 +369,8 @@ pub struct App {
     pub key_used: bool,
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
+    /// What happens now is about the settings, so it may close them. Nothing else does.
+    pub about_settings: bool,
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
     active: bool,
@@ -600,6 +602,7 @@ impl App {
             focus: None,
             focus_name: String::new(),
             soft: false,
+            about_settings: false,
             before: 0,
             passing: None,
             active: false,
@@ -897,7 +900,7 @@ impl App {
         if self.st.glance.is_some() && self.panel() != Some(&What::Glance) {
             self.glance_over();
         }
-        let tasks = matches!(self.panel(), Some(What::Tasks(_)));
+        let tasks = self.watches_tasks();
         if !tasks && !self.st.procs.is_empty() {
             // A few hundred lines nobody looks at any more, and the pictures of programs that are not on the bar.
             let st = &mut self.st;
@@ -1061,7 +1064,7 @@ impl App {
                     Some(What::Widget(i)) => Some(*i),
                     _ => None,
                 };
-                let tasks = matches!(self.panel(), Some(What::Tasks(_)));
+                let tasks = self.watches_tasks();
                 if tasks {
                     let _ = self.to.procs.send(true);
                 }
@@ -1938,7 +1941,7 @@ impl App {
                 keep(&mut st.traffic, (s.down as f32, s.up as f32));
                 keep(&mut st.memory, s.mem_used as f32 / s.mem_total.max(1) as f32);
                 // Elsewhere only the free space is asked for, or nothing.
-                if matches!(self.shown.panel.as_ref().map(|p| &p.what), Some(What::Tasks(_))) {
+                if self.shown.has(|w| matches!(w, What::Tasks(_))) {
                     keep(&mut st.disk, s.disks.iter().map(|d| d.busy).fold(0.0, f32::max));
                 }
                 st.gpu.next(s.gpus.iter().map(|g| (g.id, g.load)), 60);
@@ -1952,7 +1955,7 @@ impl App {
                     st.top = t;
                 }
                 // A curve always moves on, and a panel shows more than the bar.
-                self.dirty |= if matches!(self.shown.panel.as_ref().map(|p| &p.what), Some(What::Widget(_) | What::Tasks(_))) {
+                self.dirty |= if self.shown.has(|w| matches!(w, What::Widget(_) | What::Tasks(_))) {
                     topic::STATS
                 } else {
                     views::bar::meters(st).iter().zip(&was).filter(|(now, was)| now != was).fold(views::bar::curves(st), |all, (m, _)| all | m.0)
@@ -2891,7 +2894,8 @@ impl App {
         if changed {
             self.game = game;
             if game {
-                self.close(false);
+                self.shown.behind = None;
+                self.close_any(false);
                 self.take_keys();
             } else {
                 self.take_over();
@@ -2916,13 +2920,12 @@ impl App {
         self.covered = covered;
         self.leave_to_game();
         // The settings stay open next to other windows, but not on top of a video.
-        if self
-            .shown
-            .panel
-            .as_ref()
-            .is_some_and(|p| matches!(p.what, What::Settings(_) | What::Tasks(_) | What::Archive | What::Pack) && self.covered.contains(&p.monitor) && wins::fullscreen(front) == Some(p.monitor))
-        {
-            self.close(false);
+        let under = |p: &Option<Panel>| p.as_ref().is_some_and(|p| stays_open(&p.what) && self.covered.contains(&p.monitor) && wins::fullscreen(front) == Some(p.monitor));
+        if under(&self.shown.panel) {
+            self.close_any(false);
+        } else if under(&self.shown.behind) {
+            self.shown.behind = None;
+            self.dirty |= topic::VIEW;
         }
         self.aside();
     }
@@ -2955,7 +2958,11 @@ impl App {
                 away,
                 revealed: self.revealed == Some(id),
                 used: called || panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || s.card(&self.st).is_some() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true)
+                    || self.shown.behind.as_ref().is_some_and(|p| p.monitor == id)
+                    || cargo
+                    || s.card(&self.st).is_some()
+                    || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(id, full),
             });
             if s.side != side {
@@ -3042,6 +3049,25 @@ impl App {
     pub fn panel(&self) -> Option<&What> {
         self.shown.panel.as_ref().map(|p| &p.what)
     }
+    /// Is our Task Manager open, be it below something else?
+    fn watches_tasks(&self) -> bool {
+        self.shown.has(|w| matches!(w, What::Tasks(_)))
+    }
+    /// Is there room for a panel? The settings are none: they are a window of their own, and stay open next to it.
+    pub fn free(&self) -> bool {
+        self.panel().is_none_or(stays_open)
+    }
+    fn put_up(&mut self, p: Panel) {
+        let alone = stays_open(&p.what);
+        let old = self.shown.panel.replace(p).filter(|p| stays_open(&p.what));
+        self.shown.behind = old.or(self.shown.behind.take()).filter(|_| !alone);
+    }
+    /// The settings are used again: what is open above them goes.
+    pub fn back_to_settings(&mut self) {
+        if self.shown.behind.is_some() {
+            self.close(false);
+        }
+    }
     /// The screen to open something on when nobody said which.
     pub fn here(&self) -> isize {
         let (x, y) = util::cursor();
@@ -3093,7 +3119,7 @@ impl App {
         });
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
-        self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        self.put_up(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.cover();
         // Before the keyboard: a hidden window cannot have it.
         self.leave_to_game();
@@ -3136,7 +3162,7 @@ impl App {
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
-        self.shown.panel = Some(Panel { what, monitor, from });
+        self.put_up(Panel { what, monitor, from });
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
@@ -3253,7 +3279,7 @@ impl App {
     }
     /// What runs right now.
     fn looked(&mut self, l: smooth_platform::procs::Look) {
-        if !matches!(self.panel(), Some(What::Tasks(_))) {
+        if !self.watches_tasks() {
             return;
         }
         self.looked = (self.looked + 1).min(2);
@@ -3261,7 +3287,7 @@ impl App {
         (st.counts, st.up_for) = ((l.procs.len() as u32, l.threads, l.handles), util::up_for());
         st.hung = st.wins.iter().filter(|w| wins::hung(w.hwnd)).map(|w| w.pid).collect();
         // Whoever points at a line is about to press it, so it has to stay where it is.
-        let used = self.hover.is_some_and(|h| h.1 == Slot::Sheet) || self.focus.is_some_and(|f| f.1 == Slot::Sheet);
+        let used = self.hover.is_some_and(|h| h.1 == Slot::Window) || self.focus.is_some_and(|f| f.1 == Slot::Window);
         let seen: Option<Vec<String>> = (used && self.looked > 1).then(|| st.procs.iter().map(|g| g.exe.clone()).collect());
         st.services = l.services.into_iter().map(|(pid, s)| (pid, s.into_iter().map(|s| s.title).collect::<Vec<_>>().join(", "))).collect();
         st.procs = smooth_core::procs::group(l.procs);
@@ -3277,7 +3303,7 @@ impl App {
     }
     /// The program whose line is under the pointer, or has the focus.
     fn pointed_at(&self) -> Option<String> {
-        let (w, slot, place) = self.hover.and_then(|(w, s, p)| Some((w, s, p?))).or(self.focus).filter(|h| h.1 == Slot::Sheet)?;
+        let (w, slot, place) = self.hover.and_then(|(w, s, p)| Some((w, s, p?))).or(self.focus).filter(|h| h.1 == Slot::Window)?;
         let s = &self.screens.iter().find(|s| s.input == w)?.spot(slot, place)?.0;
         match (&s.alt, &s.act) {
             (Act::Open(What::Menu(Menu::Task(exe))), _) | (_, Act::TaskEnd(exe, _)) => Some(exe.clone()),
@@ -3297,7 +3323,13 @@ impl App {
         self.st.startup = Some(v);
         self.dirty |= topic::VIEW;
     }
-    /// Close what is open. `back`: return the keyboard to whoever had it.
+    /// Close what is open, be it the settings.
+    pub fn close_any(&mut self, back: bool) {
+        let was = std::mem::replace(&mut self.about_settings, true);
+        self.close(back);
+        self.about_settings = was;
+    }
+    /// Close what is open next to the settings. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {
         self.end_peek();
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
@@ -3307,7 +3339,11 @@ impl App {
         self.clear_tray_menu();
         self.close_menu();
         self.shown.tip = None;
+        if !self.about_settings && self.panel().is_some_and(stays_open) {
+            return;
+        }
         let Some(p) = self.shown.panel.take() else { return };
+        self.shown.panel = self.shown.behind.take();
         self.cover();
         match p.what {
             What::Switcher => self.clear_switch(),
@@ -3345,7 +3381,10 @@ impl App {
         if back {
             self.hand_back();
         }
-        self.before = 0;
+        // The settings may still have the keyboard, and give it back later.
+        if self.shown.panel.is_none() {
+            self.before = 0;
+        }
         self.leave_to_game();
     }
     /// While the switcher is open a click anywhere is about it, on every screen. It has no focus to lose that would tell of
@@ -4043,7 +4082,7 @@ impl App {
             self.paper();
         }
         if was.general.size != now.general.size || was.bar.edge != now.bar.edge || self.with_bar(&was) != self.with_bar(&now) {
-            let open = self.shown.panel.clone();
+            let open = self.shown.behind.take().or(self.shown.panel.take());
             self.start_over(false);
             // Stay in the settings while trying things out.
             if let Some(p) = open {
