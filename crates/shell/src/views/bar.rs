@@ -1243,6 +1243,21 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     };
     says(f, st, ctx, now, wide);
 }
+/// The room for the words of the song in the pill. With every other song, and when its lyrics come or go, they need more or less,
+/// and the islands beside the pill move with it. Not under a pointer that is about to click on one of them.
+pub fn song_width(st: &State, sh: &Shared, ctx: Ctx) -> f32 {
+    if let Some(w) = st.still.filter(|s| s.0 == ctx.monitor).and_then(|s| s.1) {
+        return w;
+    }
+    if singing(st) {
+        return LYRIC.min(ctx.w * 0.16);
+    }
+    let Some(t) = &st.track else { return 0.0 };
+    let w = sh.measure(&t.title, 13.0, 600, None).0.max(sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
+    // Seconds that count up are not always equally wide. The pill is not to breathe with them.
+    let even = if t.duration > 0.0 { w } else { (w / 20.0).ceil() * 20.0 };
+    even.clamp(60.0, 210.0)
+}
 /// What comes up only for a moment stays as `wide` as what was there, as far as it can, so that the neighbours keep their places.
 fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
     let c = f.c;
@@ -1316,13 +1331,10 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                 }
             });
             f.gap(10.0);
-            let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            // Seconds that count up are not always equally wide. The pill is not to breathe with them.
-            let even = if t.duration > 0.0 { w } else { (w / 20.0).ceil() * 20.0 };
-            let shown = even.clamp(60.0, 210.0);
+            let shown = song_width(st, f.sh, ctx);
             let Some(keys) = st.keys.filter(|k| k.monitor == ctx.monitor && st.cfg.pill.keys) else {
                 if singing(st) {
-                    f.add(LYRIC.min(ctx.w * 0.16), |ui, r| sung(ui, st, t, r));
+                    f.add(shown, |ui, r| sung(ui, st, t, r));
                 } else {
                     f.add(shown, |ui, r| song(ui, st, t, r));
                 }
@@ -1934,6 +1946,26 @@ mod tests {
             st.cfg.bar.edge = Edge::Bottom;
             assert_eq!(told, size(&st, &sh, ctx, Island::Pill));
         }
+    }
+
+    #[test]
+    fn no_song_moves_the_islands_under_the_pointer() {
+        use super::*;
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let ctx = Ctx { apps: 4, monitor: 1, w: 1920.0, h: 1080.0 };
+        let mut st = State::new(Default::default(), plain());
+        st.track = Some(crate::state::tests::track("player", true));
+        let mut wide = |title: &str, still| {
+            (st.track.as_mut().unwrap().title, st.still) = (title.into(), still);
+            (song_width(&st, &sh, ctx), pill_width(&st, &sh, ctx))
+        };
+        let (short, long) = (wide("Hi", None), wide("A much longer name of a song", None));
+        assert!(short.0 < long.0 && short.1 < long.1);
+        for title in ["Hi", "Another song with a long name", ""] {
+            assert_eq!(wide(title, Some((1, Some(short.0)))), short, "the pointer is on this bar");
+        }
+        assert_eq!(wide("A much longer name of a song", Some((2, Some(short.0)))), long, "it is on that of another screen");
+        assert_eq!(wide("A much longer name of a song", Some((1, None))), long, "there was no music when it came");
     }
 
     #[test]

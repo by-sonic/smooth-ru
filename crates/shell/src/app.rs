@@ -70,6 +70,8 @@ pub enum Tick {
     Stats,
     /// Somebody is back who has not seen what the pill said.
     Meanwhile,
+    /// The pointer has left the bar, and not only on its way from one island to the next.
+    Loose,
     /// Something the pill shows has run out.
     Pill,
     /// The pause was more than the gap between two songs.
@@ -1176,6 +1178,10 @@ impl App {
             Tick::Lyrics => self.ask_lyrics(),
             // Nothing may change between press and release.
             Tick::Keys if !matches!(self.grab, crate::input::Grab::None) => self.after(Tick::Keys, 140),
+            Tick::Loose => {
+                self.st.still = None;
+                self.dirty |= topic::PILL;
+            }
             Tick::Keys => {
                 if let Some((monitor, width)) = self.over_music() {
                     self.st.keys = Some(Keys { monitor, width, hold: false });
@@ -2526,6 +2532,7 @@ impl App {
     }
     /// Its keys come when the pointer rests there, not when it passes by, and go with it.
     pub fn media_keys(&mut self) {
+        self.hold_still();
         match (self.over_music(), self.st.keys) {
             (Some(o), Some(k)) if o.0 == k.monitor => {}
             (None, None) => self.cancel(Tick::Keys),
@@ -2535,6 +2542,23 @@ impl App {
             }
             (Some(_), None) if !self.waiting(Tick::Keys) => self.after(Tick::Keys, 140),
             _ => {}
+        }
+    }
+    /// While the pointer is on the bar the pill keeps its width through all songs, so that nothing moves away from under it.
+    fn hold_still(&mut self) {
+        let over = self.hover.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.screens.iter().find(|s| s.input == h.0)).map(|s| s.ctx);
+        let Some(ctx) = over else {
+            if self.st.still.is_some() && !self.waiting(Tick::Loose) {
+                self.after(Tick::Loose, 400);
+            }
+            return;
+        };
+        self.cancel(Tick::Loose);
+        if self.st.still.is_none_or(|s| s.0 != ctx.monitor || s.1.is_none()) {
+            self.st.still = None;
+            let sings = self.st.pill(ctx.monitor) == Pill::Media;
+            let w = sings.then(|| bar::song_width(&self.st, &self.gfx.shared, ctx));
+            self.st.still = Some((ctx.monitor, w));
         }
     }
     /// Show for a moment that something small has changed.

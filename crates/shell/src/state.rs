@@ -923,6 +923,8 @@ pub struct State {
     pub light: Option<(f32, Instant)>,
     pub hint: Option<Hint>,
     pub keys: Option<Keys>,
+    /// The screen on whose bar the pointer is, and the room that the words of the song in the pill had when it came.
+    pub still: Option<(isize, Option<f32>)>,
     /// How bright the panel is in percent, if Windows tells.
     pub bright: Option<u8>,
     pub tray: Vec<os::tray::Icon>,
@@ -1154,6 +1156,7 @@ impl State {
             light: None,
             hint: None,
             keys: None,
+            still: None,
             bright: None,
             tray: vec![],
             tray_drag: None,
