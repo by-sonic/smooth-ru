@@ -51,6 +51,23 @@ pub fn owner_program() -> Option<String> {
     let h = unsafe { GetClipboardOwner() }.ok()?;
     crate::util::process_path(crate::wins::pid(h))
 }
+/// Wait until nothing has changed for a moment, without opening the clipboard: whoever still works on it would find us in
+/// the way. Two seconds at most.
+pub fn settle() {
+    settled(|| unsafe { GetClipboardSequenceNumber() }, || std::thread::sleep(std::time::Duration::from_millis(50)));
+}
+fn settled(sequence: impl Fn() -> u32, mut rest: impl FnMut()) {
+    let (mut last, mut still) = (sequence(), 0);
+    for _ in 0..40 {
+        rest();
+        let now = sequence();
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+        if still == 6 {
+            return;
+        }
+    }
+}
 /// Ask to be told, through `WM_CLIPBOARDUPDATE`, when the clipboard changes.
 pub fn watch(h: isize) {
     unsafe {
@@ -285,6 +302,17 @@ fn write_as(owner: isize, c: &Clip, secret: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn it_waits_until_the_clipboard_is_left_alone() {
+        let rests = |changes: &dyn Fn(u32) -> u32| {
+            let n = std::cell::Cell::new(0);
+            settled(|| changes(n.get()), || n.set(n.get() + 1));
+            n.get()
+        };
+        assert_eq!(rests(&|_| 7), 6, "nobody is at it");
+        assert_eq!(rests(&|n| n.min(4)), 10, "from the last change on");
+        assert_eq!(rests(&|n| n), 40, "not forever");
+    }
     #[test]
     fn pages_with_passwords_are_told_apart() {
         assert!(from_passwords(b"https://passwords.google.com/entry/1?x=2\0"));

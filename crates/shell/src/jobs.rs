@@ -279,7 +279,13 @@ pub fn clips(link: &Link) -> Sender<()> {
                 continue;
             }
             // Asked first: the program may be gone once its picture has been read.
-            let from = os::clipboard::owner_program().unwrap_or_default();
+            let mut from = os::clipboard::owner_program().unwrap_or_default();
+            // The Snipping Tool gives up saving its file when somebody opens the clipboard before it is done.
+            if is_shot(&from, os::keys::since_snip()) {
+                os::clipboard::settle();
+                // Something else may have been copied meanwhile.
+                from = os::clipboard::owner_program().unwrap_or(from);
+            }
             if only_promises(&from) {
                 continue;
             }
