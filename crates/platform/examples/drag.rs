@@ -81,10 +81,23 @@ fn main() -> Result<()> {
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: name, ..Default::default() });
         let (w, high) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let from = (w / 2, high / 2);
-        let h = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, name, w!("Smooth: drag trial"), WS_POPUP | WS_BORDER | WS_VISIBLE, from.0 - 120, from.1 - 50, 240, 100, None, None, None, None)?;
+        let h = CreateWindowExW(
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            name,
+            w!("Smooth: drag trial"),
+            WS_POPUP | WS_BORDER | WS_VISIBLE,
+            from.0 - 120,
+            from.1 - 50,
+            240,
+            100,
+            None,
+            None,
+            None,
+            None,
+        )?;
         let mut was = POINT::default();
         GetCursorPos(&mut was)?;
-        let began = Instant::now();
+        let (began, me) = (Instant::now(), h.0 as isize);
         std::thread::spawn(move || {
             let (edge, inside) = if top { (0, 40) } else { (high - 1, high - 41) };
             let watch = |what: &str, ms: u64, last: &mut Option<RECT>| {
@@ -122,7 +135,7 @@ fn main() -> Result<()> {
             }
             let _ = SetCursorPos(was.x, was.y);
             watch("gone", 250, &mut last);
-            let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(Some(HWND(me as _)), WM_CLOSE, WPARAM(0), LPARAM(0));
         });
         let mut m = MSG::default();
         while IsWindow(Some(h)).as_bool() && GetMessageW(&mut m, None, 0, 0).0 > 0 {
